@@ -155,8 +155,10 @@ export const contentApi = {
     const s = q.toString()
     return api(`/api/v1/content${s ? `?${s}` : ''}`)
   },
+  create: (body) => api('/api/v1/content', { method: 'POST', body }),
   get: (id) => api(`/api/v1/content/${id}`),
-  setStatus: (id, status) => api(`/api/v1/content/${id}/status`, { method: 'PATCH', body: { status } }),
+  update: (id, body) => api(`/api/v1/content/${id}`, { method: 'PATCH', body }),
+  setStatus: (id, status, extra = {}) => api(`/api/v1/content/${id}/status`, { method: 'PATCH', body: { status, ...extra } }),
   remove: (id) => api(`/api/v1/content/${id}`, { method: 'DELETE' }),
 }
 

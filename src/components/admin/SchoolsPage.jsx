@@ -1,38 +1,10 @@
-  const addSchool = async (f) => {
-    setBusy(true)
-    setFormError('')
-    let apiId = null
-    try {
-      const slug = f.institutionName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-      const created = await schoolsApi.create({ name: f.institutionName, slug, state: f.location || 'Lagos', isActive: f.status === 'Live' })
-      apiId = created?.id || null
-    } catch (e) {
-      setFormError(e.message)
-      setBusy(false)
-      return
-    }
-    const school = {
-      id: Math.max(0, ...schools.map((s) => s.id)) + 1,
-      apiId,
-      name: f.institutionName, initials: (f.shortName || 'CU').toUpperCase(),
-      loc: `${f.location} · ${f.status}`, status: f.status,
-      students: null, staff: null, admins: 0, content: 0, ...f,
-      addedAt: new Date().toISOString(),
-    }
-    window.sessionStorage.setItem(`campus-update-school-${school.id}`, JSON.stringify(school))
-    window.sessionStorage.setItem('campus-update-school-ids', JSON.stringify([...new Set([...read('campus-update-school-ids', []), school.id])]))
-    setSchools((c) => [school, ...c])
-    setAdded(school)
-    setModal('success')
-    setBusy(false)
-  }
-
 import { useEffect, useMemo, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { StatCard, AvatarChip, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
 import { AddSchoolModal, SchoolSuccessModal } from './schoolsModals.jsx'
 import { schoolsApi, adminApi } from '../../lib/api.js'
+import { getSavedSchools, mergeSchools, saveSchool } from '../../lib/schoolStorage.js'
 import { PlusIcon } from './Icons.jsx'
 
 const LCU = { name: 'Lead City University', loc: 'Ibadan, Oyo · Pilot · FOCIT', status: 'Live', students: 5240, staff: 5240, admins: 5, content: 41, initials: 'LU' }
@@ -47,20 +19,17 @@ export const SCHOOLS = [
 const fmt = (n) => (n == null ? '--' : n.toLocaleString('en-US'))
 
 export const mapSchool = (s) => ({
+  ...s,
   id: s.id,
-  initials: s.acronym || s.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+  initials: s.acronym || s.shortName || s.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
   name: s.name,
   loc: s.state ? `${s.state}, Nigeria` : '—',
-  status: s.isActive ? 'Live' : 'Paused',
+  status: s.status || (s.isActive ? 'Live' : 'Paused'),
   students: s.studentCount,
   staff: s.staffCount,
   admins: s.adminCount,
   content: s.liveContentCount,
 })
-
-const read = (k, d) => {
-  try { return JSON.parse(window.sessionStorage.getItem(k)) ?? d } catch { return d }
-}
 
 export function StatusPill({ label, tone = 'green' }) {
   const tones = {
@@ -79,20 +48,12 @@ export function StatusPill({ label, tone = 'green' }) {
 }
 
 export default function SchoolsPage({ onNavigate }) {
-  const [schools, setSchools] = useState(() => {
-    const saved = read('campus-update-school-ids', []).map((id) => read(`campus-update-school-${id}`, null)).filter(Boolean)
-    const deleted = read('campus-update-deleted-school-ids', [])
-    const byId = new Map(saved.map((s) => [s.id, s]))
-    return saved.filter((s) => !deleted.includes(s.id))
-  })
+  const [schools, setSchools] = useState(() => getSavedSchools())
   const [q, setQ] = useState('')
   useEffect(() => {
     adminApi.schools({ pageSize: 100 }).then((d) => {
       const items = d?.items || []
-      if (items.length) setSchools((prev) => {
-        const saved = prev.filter((x) => typeof x.id === 'string' || items.some((it) => String(it.id) === String(x.id)))
-        return [...items.map(mapSchool), ...saved.filter((x) => !items.some((it) => String(it.id) === String(x.id)))]
-      })
+      setSchools(mergeSchools(items.map(mapSchool), getSavedSchools()))
     }).catch(() => {})
   }, [])
   const [status, setStatus] = useState('All')
@@ -133,19 +94,42 @@ export default function SchoolsPage({ onNavigate }) {
     { key: 'Deactivated', label: 'Deactivated', value: byStatus('Paused') + byStatus('Deactivated'), dot: '#D85A30' },
   ]
 
-  const addSchool = (f) => {
-    const school = {
-      id: Math.max(0, ...schools.map((s) => s.id)) + 1,
-      name: f.institutionName, initials: (f.shortName || 'CU').toUpperCase(),
-      loc: `${f.location} · ${f.status}`, status: f.status,
-      students: null, staff: null, admins: 0, content: 0, ...f,
-      addedAt: new Date().toISOString(),
+  const addSchool = async (f) => {
+    setBusy(true)
+    setFormError('')
+    try {
+      const slug = f.institutionName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      const created = await schoolsApi.create({
+        name: f.institutionName,
+        slug,
+        state: f.location || 'Lagos',
+        isActive: f.status === 'Live',
+      })
+      const id = created?.id ?? created?.institutionId ?? created?.schoolId ?? `local-${slug}-${Date.now()}`
+      const school = {
+        id,
+        apiId: created?.id ?? created?.institutionId ?? created?.schoolId ?? null,
+        slug,
+        name: f.institutionName,
+        initials: (f.shortName || 'CU').toUpperCase(),
+        loc: `${f.location} · ${f.status}`,
+        status: f.status,
+        students: null,
+        staff: null,
+        admins: 0,
+        content: 0,
+        ...f,
+        addedAt: new Date().toISOString(),
+      }
+      saveSchool(school)
+      setSchools((current) => mergeSchools(current, [school]))
+      setAdded(school)
+      setModal('success')
+    } catch (e) {
+      setFormError(e.message)
+    } finally {
+      setBusy(false)
     }
-    window.sessionStorage.setItem(`campus-update-school-${school.id}`, JSON.stringify(school))
-    window.sessionStorage.setItem('campus-update-school-ids', JSON.stringify([...new Set([...read('campus-update-school-ids', []), school.id])]))
-    setSchools((c) => [school, ...c])
-    setAdded(school)
-    setModal('success')
   }
 
   return (

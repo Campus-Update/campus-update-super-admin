@@ -115,6 +115,15 @@ export const ShieldUserIcon = ({ className = 'h-6 w-6', stroke = 'currentColor' 
   </svg>
 )
 
+export const StructureIcon = ({ className = 'h-6 w-6', stroke = 'currentColor' }) => (
+  <svg viewBox="0 0 24 24" className={className} stroke={stroke} strokeWidth="1.5" {...S} aria-hidden="true">
+    <rect x="9" y="3" width="6" height="4" rx="1" />
+    <rect x="2.5" y="17" width="6" height="4" rx="1" />
+    <rect x="15.5" y="17" width="6" height="4" rx="1" />
+    <path d="M12 7v5M5.5 17v-5h13v5" />
+  </svg>
+)
+
 export const UsersIcon = ({ className = 'h-6 w-6', stroke = 'currentColor' }) => (
   <svg viewBox="0 0 24 24" className={className} stroke={stroke} strokeWidth="1.5" {...S} aria-hidden="true">
     <circle cx="9" cy="8" r="3" />
