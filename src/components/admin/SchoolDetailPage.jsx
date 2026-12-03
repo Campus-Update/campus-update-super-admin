@@ -4,11 +4,8 @@ import Topbar from './Topbar.jsx'
 import { PageCountFooter, TH } from './ui.jsx'
 import { StatusPill, SCHOOLS, mapSchool } from './SchoolsPage.jsx'
 import { adminApi } from '../../lib/api.js'
+import { getSavedSchools } from '../../lib/schoolStorage.js'
 import { EditSmIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
-
-const read = (k, d) => {
-  try { return JSON.parse(window.sessionStorage.getItem(k)) ?? d } catch { return d }
-}
 
 const STATS = [
   { title: 'Students', value: '00', sub: 'On the platform' },
@@ -38,7 +35,7 @@ const AUDIT = [
 
 export default function SchoolDetailPage({ schoolId, onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
-  const saved = read(`campus-update-school-${schoolId}`, null)
+  const saved = getSavedSchools().find((item) => String(item.id) === String(schoolId))
   const [live, setLive] = useState(null)
   useEffect(() => {
     adminApi.schools({ pageSize: 100 }).then((d) => {
@@ -46,7 +43,7 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
       if (f) setLive(mapSchool(f))
     }).catch(() => {})
   }, [schoolId])
-  const school = saved || live || SCHOOLS.find((s) => s.id === Number(schoolId)) || { name: 'Covenant University', initials: 'CU', status: 'Onboarding' }
+  const school = saved || live || SCHOOLS.find((s) => String(s.id) === String(schoolId)) || { name: 'School not found', initials: '—', status: 'Unknown' }
 
   const btn = 'flex h-11 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-5 text-sm font-semibold leading-5 text-[#374151] hover:bg-[#F9FAFB]'
 

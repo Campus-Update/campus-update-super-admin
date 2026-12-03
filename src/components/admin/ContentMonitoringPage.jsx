@@ -96,8 +96,16 @@ function CalendarApprovals() {
   );
 }
 
-export default function ContentMonitoringPage({ onNavigate }) {
-  const [tab, setTab] = useState('all')
+export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', initialCompose = '' }) {
+  const [tab, setTab] = useState(initialTab)
+  const [composeType, setComposeType] = useState(initialCompose)
+  const [composeTitle, setComposeTitle] = useState('')
+  const [composeBody, setComposeBody] = useState('')
+  const [eventDate, setEventDate] = useState('')
+  const [eventTime, setEventTime] = useState('')
+  const [eventVenue, setEventVenue] = useState('')
+  const [composeBusy, setComposeBusy] = useState(false)
+  const [successMessage, setSuccessMessage] = useState('')
   const [q, setQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [institutionFilter, setInstitutionFilter] = useState('All Institutions')
@@ -108,6 +116,14 @@ export default function ContentMonitoringPage({ onNavigate }) {
   const [analyticsError, setAnalyticsError] = useState('')
   const [menu, setMenu] = useState(null)
   const [navOpen, setNavOpen] = useState(false)
+
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab])
+
+  useEffect(() => {
+    setComposeType(initialCompose)
+  }, [initialCompose])
 
   useEffect(() => {
     adminApi.analytics()
@@ -175,6 +191,37 @@ export default function ContentMonitoringPage({ onNavigate }) {
   const down = rows.filter((r) => r.status === 'Archived').length
   const urgent = rows.filter((r) => r.urgency === 'Urgent').length
 
+  const submitContent = async (event) => {
+    event.preventDefault()
+    setComposeBusy(true)
+    setError('')
+    setSuccessMessage('')
+    const type = ({ news: 'News', event: 'Event', announcement: 'Announcement' })[composeType]
+    try {
+      await contentApi.create({
+        title: composeTitle.trim(),
+        body: composeBody.trim(),
+        type,
+        ...(composeType === 'event' ? {
+          startsAt: new Date(`${eventDate}T${eventTime}`).toISOString(),
+          venue: eventVenue.trim(),
+        } : {}),
+      })
+      setComposeType('')
+      setComposeTitle('')
+      setComposeBody('')
+      setEventDate('')
+      setEventTime('')
+      setEventVenue('')
+      setSuccessMessage(composeType === 'event' ? 'Event submitted for review.' : 'Content submitted successfully.')
+      window.dispatchEvent(new CustomEvent('cu-content-changed'))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setComposeBusy(false)
+    }
+  }
+
   const STATS = [
     { title: 'Content items', value: String(rows.length).padStart(2, '0'), sub: 'Loaded from API' },
     { title: 'Live', value: String(live).padStart(2, '0'), sub: `${drafts} drafts · ${down} taken down` },
@@ -189,6 +236,13 @@ export default function ContentMonitoringPage({ onNavigate }) {
 
         <main className="flex min-w-0 flex-1 flex-col gap-4 md:gap-6">
           <Topbar title="Content monitoring" subtitle="Everything schools publish" onMenu={() => setNavOpen(true)} />
+          {successMessage && <p role="status" className="rounded-lg bg-[rgba(16,158,117,0.1)] px-4 py-3 text-sm text-[#109E75]">{successMessage}</p>}
+
+          <div className="flex justify-end">
+            <button type="button" onClick={() => setComposeType(tab === 'announcements' ? 'announcement' : tab === 'events' ? 'event' : 'news')} className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white hover:bg-[#4338CA]">
+              Create {composeType === 'event' || tab === 'events' ? 'event' : composeType === 'announcement' || tab === 'announcements' ? 'announcement' : 'article'}
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:gap-6 xl:grid-cols-4">
             {STATS.map((s) => (
@@ -313,6 +367,49 @@ export default function ContentMonitoringPage({ onNavigate }) {
           )}
         </main>
       </div>
+      {composeType && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form onSubmit={submitContent} className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-5 flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-[#111827]">
+                  {composeType === 'event' ? 'Schedule an event' : composeType === 'announcement' ? 'New announcement' : 'New article'}
+                </h2>
+                <p className="mt-1 text-sm text-[#6B7280]">Create content for the selected type.</p>
+              </div>
+              <button type="button" aria-label="Close" onClick={() => setComposeType('')} className="text-xl text-[#6B7280]">×</button>
+            </div>
+            <label className="mb-4 flex flex-col gap-2 text-sm font-medium text-[#374151]">
+              Title
+              <input required value={composeTitle} onChange={(e) => setComposeTitle(e.target.value)} className="h-11 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]" />
+            </label>
+            <label className="mb-4 flex flex-col gap-2 text-sm font-medium text-[#374151]">
+              {composeType === 'event' ? 'Event details' : 'Message'}
+              <textarea required rows={5} value={composeBody} onChange={(e) => setComposeBody(e.target.value)} className="resize-y rounded-lg border border-[#D1D5DC] p-3 outline-none focus:border-[#4F46E5]" />
+            </label>
+            {composeType === 'event' && (
+              <div className="mb-4 grid gap-4 sm:grid-cols-2">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[#374151]">Event date
+                  <input required type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]" />
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-medium text-[#374151]">Start time
+                  <input required type="time" value={eventTime} onChange={(e) => setEventTime(e.target.value)} className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]" />
+                </label>
+                <label className="flex flex-col gap-2 text-sm font-medium text-[#374151] sm:col-span-2">Venue
+                  <input required value={eventVenue} onChange={(e) => setEventVenue(e.target.value)} className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]" />
+                </label>
+              </div>
+            )}
+            {error && <p role="alert" className="mb-4 rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm text-[#D92D20]">{error}</p>}
+            <div className="flex justify-end gap-3">
+              <button type="button" onClick={() => setComposeType('')} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm">Cancel</button>
+              <button type="submit" disabled={composeBusy} className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white disabled:opacity-60">
+                {composeBusy ? 'Submitting…' : composeType === 'event' ? 'Schedule event' : 'Submit for review'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

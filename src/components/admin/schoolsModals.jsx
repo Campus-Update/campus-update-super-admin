@@ -89,7 +89,7 @@ export function AddSchoolModal({ onClose, onSubmit, error = '', busy = false }) 
 
           <Field label="Status" required={false}>
             <SelectWrap>
-              <select className={selectCls} defaultValue="Onboarding">
+              <select name="status" className={selectCls} defaultValue="Onboarding">
                 {['Onboarding', 'Prospect', 'Live', 'Deactivated'].map((t) => (
                   <option key={t}>{t}</option>
                 ))}

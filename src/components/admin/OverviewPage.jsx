@@ -20,10 +20,10 @@ const STATS = [
 ]
 
 const QUICK_ACTIONS = [
-  { icon: NewsIcon, chip: '#EEEDFD', stroke: '#4F46E5', title: 'New Article', sub: 'Draft a standard news post' },
-  { icon: NoteIcon, chip: '#EEEDFD', stroke: '#4F46E5', title: 'Schedule Event', sub: 'Add to university calendar' },
-  { icon: MegaphoneIcon, chip: '#FCEAEA', stroke: '#DC2626', title: 'Manage News Announcement', sub: 'Create and manage alerts' },
-  { icon: UserGroupIcon, chip: '#E6F2EF', stroke: '#047857', title: 'View Users', sub: 'Manage system users' },
+  { icon: NewsIcon, chip: '#EEEDFD', stroke: '#4F46E5', title: 'New Article', sub: 'Draft a standard news post', page: 'content/news/new' },
+  { icon: NoteIcon, chip: '#EEEDFD', stroke: '#4F46E5', title: 'Schedule Event', sub: 'Add to university calendar', page: 'content/event/new' },
+  { icon: MegaphoneIcon, chip: '#FCEAEA', stroke: '#DC2626', title: 'Manage News Announcement', sub: 'Create and manage alerts', page: 'content/announcements' },
+  { icon: UserGroupIcon, chip: '#E6F2EF', stroke: '#047857', title: 'View Users', sub: 'Manage system users', page: 'users' },
 ]
 
 function StatCard({ stat }) {
