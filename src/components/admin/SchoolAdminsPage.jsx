@@ -238,4 +238,3 @@ export default function SchoolAdminsPage({ onNavigate }) {
     </div>
   )
 }
-
