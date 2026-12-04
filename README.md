@@ -10,6 +10,10 @@ npm run dev        # http://localhost:5174
 npm run build      # production build (CI check)
 ```
 
+## Deployment
+
+The Vercel deployment uses `vercel.json` to proxy `/api/*` requests to the staging API, matching the existing Netlify configuration. Keep this rewrite in place so authentication and other API requests do not return a Vercel 404.
+
 ## Screens
 
 | Page | Route (hash) | Figma frame |
