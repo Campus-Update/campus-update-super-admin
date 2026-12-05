@@ -76,7 +76,6 @@ export default function SchoolAdminsPage({ onNavigate }) {
         email: f.email,
         institutionId: f.institutionId,
         role: f.role,
-        collegeId: f.collegeId,
         facultyId: f.facultyId,
         departmentId: f.departmentId,
         programmeId: f.programmeId,
@@ -254,6 +253,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
         email={adminResult?.email}
         role={ROLE_LABEL[adminResult?.role] || adminResult?.role}
         institution={schoolsList.find((school) => String(school.id) === String(adminResult?.institutionId))?.name}
+        scope={adminResult?.scope}
       />}
       {modal === 'edit' && <AdminFormModal mode="edit" onClose={() => setModal(null)} />}
       {modal === 'deactivate' && <DeactivateModal kind="admin" onClose={() => setModal(null)} />}

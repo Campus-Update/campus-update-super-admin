@@ -103,7 +103,6 @@ const qsApi = (base, params = {}) => {
 
 export const authApi = {
   login: (email, password) => api('/api/v1/auth/login', { method: 'POST', body: { email, password }, auth: false }),
-  register: (b) => api('/api/v1/auth/register', { method: 'POST', body: b, auth: false }),
   forgotPassword: (email) => api('/api/v1/auth/forgot-password', { method: 'POST', body: { email }, auth: false }),
   resetPassword: (b) => api('/api/v1/auth/reset-password', { method: 'POST', body: b, auth: false }),
   profile: () => api('/api/v1/auth/profile'),

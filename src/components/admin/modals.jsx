@@ -5,12 +5,11 @@ import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { WarningIcon, TrashIcon, SealCheckIcon, CloseIcon, OctagonPauseLg } from './Icons.jsx'
 
 const ADMIN_ROLES = [
-  { value: 'FacultyAdmin', label: 'Faculty administrator' },
-  { value: 'DepartmentAdmin', label: 'Department administrator' },
-  { value: 'CollegeAdmin', label: 'College administrator' },
-  { value: 'CourseRep', label: 'Course representative' },
+  { value: 'CollegeAdmin', label: 'College Admin' },
+  { value: 'FacultyAdmin', label: 'Faculty Admin' },
+  { value: 'DepartmentAdmin', label: 'Departmental Admin' },
+  { value: 'CourseRep', label: 'Course Representative' },
 ]
-const INSTITUTIONS = ['Lead City University', 'University of Ibadan', 'University of Lagos', 'Obafemi Awolowo University']
 
 function getAdministratorScope(school) {
   const faculties = school?.faculties || []
@@ -27,7 +26,16 @@ function getAdministratorScope(school) {
     departmentId: department.id,
     facultyId: department.facultyId || null,
   })))
-  return { colleges: school?.colleges || [], faculties, departments: uniqueDepartments, programmes }
+  return {
+    colleges: school?.colleges || [],
+    faculties,
+    departments: uniqueDepartments,
+    programmes,
+    levels: programmes.flatMap((programme) => (programme.levels || []).map((level) => ({
+      ...level,
+      programmeId: programme.id,
+    }))),
+  }
 }
 
 export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', busy = false }) {
@@ -36,27 +44,29 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
   const [institutionError, setInstitutionError] = useState('')
   const [institutionId, setInstitutionId] = useState('')
   const [selectedRole, setSelectedRole] = useState('')
-  const [schoolScope, setSchoolScope] = useState({ colleges: [], faculties: [], departments: [], programmes: [] })
+  const [schoolScope, setSchoolScope] = useState({ colleges: [], faculties: [], departments: [], programmes: [], levels: [] })
   const [scopeError, setScopeError] = useState('')
+  const [collegeId, setCollegeId] = useState('')
+  const [facultyId, setFacultyId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [programmeId, setProgrammeId] = useState('')
+  const [academicLevelId, setAcademicLevelId] = useState('')
+  const [email, setEmail] = useState('')
   useEffect(() => {
     adminApi.schools({ pageSize: 100 })
       .then((d) => {
         const items = mergeSchools(d?.items || [], getSavedSchools())
         setInsts(items)
-        if (items.length) setInstitutionId(String(items[0].id))
       })
       .catch((e) => {
         const items = getSavedSchools()
         setInsts(items)
-        if (items.length) setInstitutionId(String(items[0].id))
         setInstitutionError(`Could not load institutions: ${e.message}`)
       })
   }, [])
   useEffect(() => {
     if (!institutionId) {
-      setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [] })
+      setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [], levels: [] })
       return
     }
     let active = true
@@ -69,25 +79,47 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
       })
       .catch((e) => {
         if (active) {
-          setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [] })
+          setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [], levels: [] })
           setScopeError(`Could not load institution structure: ${e.message}`)
         }
       })
     return () => { active = false }
   }, [institutionId])
+  const hasColleges = schoolScope.colleges.length > 0
+  const facultyOptions = schoolScope.faculties.filter((faculty) =>
+    !collegeId || String(faculty.collegeId || '') === collegeId,
+  )
+  const departmentOptions = schoolScope.departments.filter((department) =>
+    !facultyId || String(department.facultyId || '') === facultyId,
+  )
   const selectedDepartment = schoolScope.departments.find((department) => String(department.id) === departmentId)
   const departmentProgrammes = schoolScope.programmes.filter((programme) => String(programme.departmentId) === departmentId)
   const selectedProgramme = departmentProgrammes.find((programme) => String(programme.id) === programmeId)
+  const selectedCollege = schoolScope.colleges.find((college) => String(college.id) === collegeId)
+  const selectedFaculty = schoolScope.faculties.find((faculty) => String(faculty.id) === facultyId)
+  const selectedLevel = schoolScope.levels.find((level) => String(level.id) === academicLevelId)
+  const roleLabel = ADMIN_ROLES.find((role) => role.value === selectedRole)?.label || 'Not selected'
+  const scopeSummary = selectedRole === 'CollegeAdmin'
+    ? selectedCollege?.name
+    : selectedRole === 'FacultyAdmin'
+      ? [selectedCollege?.name, selectedFaculty?.name].filter(Boolean).join(' · ')
+      : selectedRole === 'DepartmentAdmin'
+        ? [selectedCollege?.name, selectedFaculty?.name, selectedDepartment?.name].filter(Boolean).join(' · ')
+        : selectedRole === 'CourseRep'
+          ? [selectedCollege?.name, selectedFaculty?.name, selectedDepartment?.name, selectedProgramme?.name, selectedLevel?.name].filter(Boolean).join(' · ')
+          : ''
   return (
-    <ModalShell width={582}>
-      <div className="flex flex-col gap-6 p-8">
+    <ModalShell width={400}>
+      <div className="flex flex-col gap-4 p-5">
         <div className="flex items-start justify-between">
-          <div className="flex flex-col gap-2">
-            <h2 className="text-xl font-semibold leading-6 text-[#111827]">
-              {editing ? 'Edit Administrator' : 'Add school administrator'}
+          <div className="flex flex-col gap-1">
+            <h2 className="text-base font-semibold leading-5 text-[#111827]">
+              {editing ? 'Edit administrator role' : 'Assign administrator role'}
             </h2>
-            <p className="text-sm leading-[17px] text-[#6B7280]">
-              {editing ? 'Update administrator details' : 'They can publish only for the institutions you associate them with.'}
+            <p className="text-xs leading-4 text-[#6B7280]">
+              {institutionId
+                ? `They can publish only for ${insts.find((item) => String(item.id) === institutionId)?.name || 'the selected institution'}.`
+                : 'Choose the institution and access scope for this administrator.'}
             </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="mt-1 text-[#6B7280] hover:text-black">
@@ -95,102 +127,106 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
           </button>
         </div>
 
-        <form className="flex flex-col gap-5" onSubmit={(e) => {
+        <form onSubmit={(e) => {
           e.preventDefault()
           const fd = new FormData(e.currentTarget)
           onSubmit?.({
-            email: (fd.get('email') || '').trim(),
-            role: fd.get('role') || '',
-            institutionId: fd.get('institutionId') || '',
-            scope: (fd.get('scope') || '').trim(),
-            collegeId: fd.get('collegeId') || null,
-            facultyId: fd.get('facultyId') || null,
-            departmentId: fd.get('departmentId') || null,
-            programmeId: fd.get('programmeId') || null,
-            academicLevelId: fd.get('academicLevelId') || null,
+            email: email.trim(),
+            role: selectedRole,
+            institutionId,
+            scope: scopeSummary,
+            collegeId: collegeId || null,
+            facultyId: facultyId || null,
+            departmentId: departmentId || null,
+            programmeId: programmeId || null,
+            academicLevelId: academicLevelId || null,
           })
-        }}>
+        }} className="flex flex-col gap-3">
           <Field label="Email Address">
-            <input name="email" type="email" required className={inputCls} defaultValue={editing ? 'covenantuni@gmail.com' : ''} placeholder="Enter email address" />
+            <input name="email" type="email" required className={inputCls} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Enter email address" />
           </Field>
-          <div className="flex flex-col gap-5 sm:flex-row">
-            <Field label="Role">
+          <Field label="Institution">
+            <SelectWrap>
+              <select name="institutionId" required className={selectCls} value={institutionId} onChange={(event) => {
+                setInstitutionId(event.target.value)
+                setCollegeId('')
+                setFacultyId('')
+                setDepartmentId('')
+                setProgrammeId('')
+                setAcademicLevelId('')
+              }}>
+                <option value="" disabled>{insts.length ? 'Select an institution' : 'No institutions available'}</option>
+                {insts.map((institution) => <option key={institution.id} value={institution.id}>{institution.name}</option>)}
+              </select>
+            </SelectWrap>
+          </Field>
+          <Field label="Role" required>
               <SelectWrap>
                 <select name="role" required className={selectCls} value={selectedRole} onChange={(event) => {
                   setSelectedRole(event.target.value)
+                  setCollegeId('')
+                  setFacultyId('')
                   setDepartmentId('')
                   setProgrammeId('')
+                  setAcademicLevelId('')
                 }}>
-                  {!editing && <option value="" disabled>Select a role</option>}
+                  <option value="" disabled>Select a role</option>
                   {ADMIN_ROLES.map((r) => (
                     <option key={r.value} value={r.value}>{r.label}</option>
                   ))}
                 </select>
               </SelectWrap>
-            </Field>
-            <Field label="Institution">
+          </Field>
+          {institutionError && <p role="alert" className="text-sm text-[#D92D20]">{institutionError}</p>}
+
+          {(selectedRole === 'CollegeAdmin' || selectedRole === 'FacultyAdmin' || selectedRole === 'DepartmentAdmin' || selectedRole === 'CourseRep') && hasColleges && (
+            <Field label="College" required>
               <SelectWrap>
-                <select name="institutionId" required className={selectCls} value={institutionId} onChange={(event) => {
-                  setInstitutionId(event.target.value)
+                <select name="collegeId" required className={selectCls} value={collegeId} onChange={(event) => {
+                  setCollegeId(event.target.value)
+                  setFacultyId('')
                   setDepartmentId('')
                   setProgrammeId('')
+                  setAcademicLevelId('')
                 }}>
-                  {!editing && <option value="" disabled>Select institution</option>}
-                  {!insts.length && <option value="" disabled>No institutions available</option>}
-                  {insts.map((r) => (
-                    <option key={r.id} value={r.id}>{r.name}</option>
-                  ))}
-                </select>
-              </SelectWrap>
-            </Field>
-          </div>
-          {institutionError && <p role="alert" className="text-sm text-[#D92D20]">{institutionError}</p>}
-          {selectedRole === 'CollegeAdmin' && (
-            <Field label="College">
-              <SelectWrap>
-                <select name="collegeId" required className={selectCls} defaultValue="">
-                  <option value="" disabled>Select college</option>
+                  <option value="" disabled>Select a college</option>
                   {schoolScope.colleges.map((college) => <option key={college.id} value={college.id}>{college.name}</option>)}
                 </select>
               </SelectWrap>
             </Field>
           )}
-          {selectedRole === 'FacultyAdmin' && (
-            <Field label="Faculty">
+          {(selectedRole === 'FacultyAdmin' || selectedRole === 'DepartmentAdmin' || selectedRole === 'CourseRep') && (
+            <Field label="Faculty" required>
               <SelectWrap>
-                <select name="facultyId" required className={selectCls} defaultValue="">
-                  <option value="" disabled>Select faculty</option>
-                  {schoolScope.faculties.map((faculty) => <option key={faculty.id} value={faculty.id}>{faculty.name}</option>)}
+                <select name="facultyId" required className={selectCls} value={facultyId} onChange={(event) => {
+                  setFacultyId(event.target.value)
+                  setDepartmentId('')
+                  setProgrammeId('')
+                  setAcademicLevelId('')
+                }} disabled={hasColleges && !collegeId}>
+                  <option value="" disabled>{hasColleges && !collegeId ? 'Select a college first' : 'Select a faculty'}</option>
+                  {facultyOptions.map((faculty) => <option key={faculty.id} value={faculty.id}>{faculty.name}</option>)}
                 </select>
               </SelectWrap>
             </Field>
           )}
-          {selectedRole === 'DepartmentAdmin' && (
-            <Field label="Department">
+          {(selectedRole === 'DepartmentAdmin' || selectedRole === 'CourseRep') && (
+            <Field label="Department" required>
               <SelectWrap>
-                <select name="departmentId" required className={selectCls} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
-                  <option value="" disabled>Select department</option>
-                  {schoolScope.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+                <select name="departmentId" required className={selectCls} value={departmentId} onChange={(event) => {
+                  setDepartmentId(event.target.value)
+                  setProgrammeId('')
+                  setAcademicLevelId('')
+                }} disabled={!facultyId}>
+                  <option value="" disabled>{!facultyId ? 'Select a faculty first' : 'Select a department'}</option>
+                  {departmentOptions.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
                 </select>
-                <input type="hidden" name="facultyId" value={selectedDepartment?.facultyId || ''} />
               </SelectWrap>
             </Field>
           )}
           {selectedRole === 'CourseRep' && (
-            <div className="flex flex-col gap-5">
-              <Field label="Department">
-                <SelectWrap>
-                  <select name="departmentId" required className={selectCls} value={departmentId} onChange={(event) => {
-                    setDepartmentId(event.target.value)
-                    setProgrammeId('')
-                  }}>
-                    <option value="" disabled>Select department</option>
-                    {schoolScope.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
-                  </select>
-                  <input type="hidden" name="facultyId" value={selectedDepartment?.facultyId || ''} />
-                </SelectWrap>
-              </Field>
-              <Field label="Programme">
+            <>
+              <Field label="Programme" required>
                 <SelectWrap>
                   <select name="programmeId" required className={selectCls} value={programmeId} onChange={(event) => setProgrammeId(event.target.value)} disabled={!departmentId}>
                     <option value="" disabled>Select programme</option>
@@ -198,44 +234,44 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
                   </select>
                 </SelectWrap>
               </Field>
-              <Field label="Academic level">
+              <Field label="Academic level" required>
                 <SelectWrap>
-                  <select name="academicLevelId" required className={selectCls} defaultValue="" disabled={!selectedProgramme}>
+                  <select name="academicLevelId" required className={selectCls} value={academicLevelId} onChange={(event) => setAcademicLevelId(event.target.value)} disabled={!selectedProgramme}>
                     <option value="" disabled>Select level</option>
                     {(selectedProgramme?.levels || []).map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}
                   </select>
                 </SelectWrap>
               </Field>
-            </div>
+            </>
           )}
           {scopeError && <p role="alert" className="text-sm text-[#D92D20]">{scopeError}</p>}
-          <Field
-            label="Scope"
-            required={false}
-            hintTop
-            hint="What this administrator is allowed to publish, and to whom."
-          >
-            <input name="scope" className={inputCls} defaultValue={editing ? 'FOCIT' : ''} placeholder="e.g FOCIT" />
-          </Field>
 
+          <div className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3">
+            <h3 className="text-xs font-semibold text-[#344054]">Assignment summary</h3>
+            <dl className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] gap-x-2 gap-y-1.5 text-xs">
+              <dt className="text-[#667085]">Email</dt><dd className="truncate text-[#344054]" title={email}>{email || 'Not provided'}</dd>
+              <dt className="text-[#667085]">Role</dt><dd className="text-[#344054]">{roleLabel}</dd>
+              <dt className="text-[#667085]">Scope</dt><dd className="text-[#344054]">{scopeSummary || 'Not selected'}</dd>
+            </dl>
+          </div>
           {error && (
             <p className="rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm leading-5 text-[#D92D20]">{error}</p>
           )}
 
-          <div className="mt-1 flex items-center justify-between">
+          <div className="mt-1 flex items-center justify-between border-t border-[#E5E7EB] pt-3">
             <button
               type="button"
               onClick={onClose}
-              className="h-11 rounded-lg border border-[#E5E7EB] bg-white px-7 text-sm font-medium leading-5 text-[#374151] hover:bg-[#F9FAFB]"
+              className="h-10 rounded-lg px-3 text-sm font-medium leading-5 text-[#374151] hover:bg-[#F9FAFB]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={busy}
-              className="h-11 rounded-lg bg-[#4F46E5] px-6 text-sm font-semibold leading-5 text-white hover:bg-[#4338CA] disabled:opacity-60"
+              disabled={busy || !email || !selectedRole || !institutionId || !!institutionError || !!scopeError || !scopeSummary}
+              className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold leading-5 text-white hover:bg-[#4338CA] disabled:opacity-60"
             >
-              {busy ? 'Saving…' : editing ? 'Save Changes' : 'Add administrator'}
+              {busy ? 'Sending…' : 'Assign Role'}
             </button>
           </div>
         </form>
@@ -257,22 +293,22 @@ function SummaryCard({ rows }) {
   )
 }
 
-export function SuccessModal({ onClose, email = 'covenantuni@gmail.com', role = 'Institution Administrator', institution = 'Leadcity University' }) {
+export function SuccessModal({ onClose, email = 'covenantuni@gmail.com', role = 'Institution Administrator', institution = 'Leadcity University', scope = '—' }) {
   const rows = [
     ['Email', email],
     ['Role', role],
     ['Institution', institution],
-    ['Status', 'Invitation sent', 'text-[#4F46E5]'],
-    ['Added on', 'Aug 27, 2026 · 3:15 PM'],
+    ['Scope', scope],
+    ['Status', 'Assigned', 'text-[#027A63]'],
   ]
   return (
     <ModalShell width={582}>
       <div className="flex flex-col gap-6 p-8">
         <div className="flex flex-col items-center gap-3 pt-2 text-center">
           <SealCheckIcon className="h-24 w-24" />
-          <h2 className="text-xl font-semibold leading-6 text-[#111827]">Invitation Sent Successfully</h2>
+          <h2 className="text-xl font-semibold leading-6 text-[#111827]">Role Assigned Successfully</h2>
           <p className="text-sm leading-[17px] text-[#6B7280]">
-            An invitation email has been sent. The administrator can use the link to set their name and password.
+            The administrator role and access scope have been saved.
           </p>
         </div>
 
