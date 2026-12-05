@@ -85,6 +85,7 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [institutionId, setInstitutionId] = useState('')
   const [structure, setStructure] = useState(EMPTY_STRUCTURE)
   const [loading, setLoading] = useState(false)
+  const [schoolsLoading, setSchoolsLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [modal, setModal] = useState(null)
@@ -101,14 +102,13 @@ export default function SchoolStructurePage({ onNavigate }) {
       .then((response) => {
         const items = mergeSchools(response?.items || [], getSavedSchools())
         setSchools(items)
-        if (items.length) setInstitutionId((current) => current || String(items[0].id))
       })
       .catch((e) => {
         const saved = getSavedSchools()
         setSchools(saved)
-        if (saved.length) setInstitutionId((current) => current || String(saved[0].id))
         setError(`Could not load institutions: ${e.message}`)
       })
+      .finally(() => setSchoolsLoading(false))
   }, [])
 
   useEffect(() => {
@@ -187,7 +187,10 @@ export default function SchoolStructurePage({ onNavigate }) {
     } finally {
       setSaving(false)
     }
+
   }
+
+  const selectedSchool = schools.find((school) => String(school.id) === String(institutionId))
 
   const submitModal = async (event) => {
     event.preventDefault()
@@ -312,18 +315,71 @@ export default function SchoolStructurePage({ onNavigate }) {
             onMenu={() => setNavOpen(true)}
           />
 
-          <label className="flex max-w-xl flex-col gap-2 text-sm font-medium text-[#374151]">
-            Institution
-            <select
-              value={institutionId}
-              disabled={saving}
-              onChange={(event) => setInstitutionId(event.target.value)}
-              className="h-11 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5] disabled:opacity-50"
-            >
-              <option value="">Select institution</option>
-              {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
-            </select>
-          </label>
+          {!institutionId ? (
+            <section className="min-h-[480px] rounded-xl border border-[#E5E7EB] bg-white p-5 md:p-8">
+              <div className="mb-5">
+                <h2 className="text-base font-semibold text-[#111827]">Schools Directory</h2>
+                <p className="mt-1 text-sm text-[#6B7280]">Select a school to view its academic structure.</p>
+              </div>
+              {error && <p role="alert" className="mb-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
+              <div className="overflow-x-auto rounded-lg border border-[#E5E7EB]">
+                <table className="w-full min-w-[680px] border-collapse">
+                  <thead>
+                    <tr className="h-10 bg-[#F9FAFB]">
+                      <th className="px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">School name</th>
+                      <th className="px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">Code / ID</th>
+                      <th className="px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">Total colleges</th>
+                      <th className="px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">Status</th>
+                      <th className="w-24 px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schools.map((school) => {
+                      const status = school.isActive === false || school.status === 'Deactivated' ? 'Inactive' : 'Active'
+                      return (
+                        <tr key={school.id} className="h-[54px] border-t border-[#E5E7EB] text-sm text-[#344054]">
+                          <td className="px-3 font-semibold text-[#111827]">
+                            <button type="button" onClick={() => setInstitutionId(String(school.id))} className="text-left hover:text-[#4F46E5]">{school.name}</button>
+                          </td>
+                          <td className="px-3">{school.acronym || school.code || String(school.id).slice(0, 8).toUpperCase()}</td>
+                          <td className="px-3">{school.colleges?.length || 0}</td>
+                          <td className="px-3">
+                            <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${status === 'Active' ? 'bg-[#E8F6F2] text-[#027A63]' : 'bg-[#F2F4F7] text-[#667085]'}`}>
+                              <span className="h-1.5 w-1.5 rounded-full bg-current" />{status}
+                            </span>
+                          </td>
+                          <td className="px-3">
+                            <button type="button" onClick={() => setInstitutionId(String(school.id))} className="font-medium text-[#4F46E5] hover:underline">View</button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                    {!schools.length && !error && (
+                      <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-[#6B7280]">{schoolsLoading ? 'Loading schools…' : 'No schools found.'}</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            <>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-5 py-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <button type="button" onClick={() => { setInstitutionId(''); setError('') }} className="w-fit text-xs font-medium text-[#4F46E5] hover:underline">‹ Schools Directory</button>
+              <h2 className="truncate text-base font-semibold text-[#111827]">{selectedSchool?.name || 'School structure'}</h2>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium text-[#374151]">
+              Institution
+              <select
+                value={institutionId}
+                disabled={saving}
+                onChange={(event) => setInstitutionId(event.target.value)}
+                className="h-10 max-w-[240px] rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5] disabled:opacity-50"
+              >
+                {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+              </select>
+            </label>
+          </div>
 
           {error && <p role="alert" className="rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
           {loading && <p role="status" className="text-sm text-[#6B7280]">Loading school structure…</p>}
@@ -458,6 +514,8 @@ export default function SchoolStructurePage({ onNavigate }) {
               </section>
             </div>
           </div>
+            </>
+          )}
         </main>
       </div>
 
