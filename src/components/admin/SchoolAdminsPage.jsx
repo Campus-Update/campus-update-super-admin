@@ -76,6 +76,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
         email: f.email,
         institutionId: f.institutionId,
         role: f.role,
+        collegeId: f.collegeId,
         facultyId: f.facultyId,
         departmentId: f.departmentId,
         programmeId: f.programmeId,
