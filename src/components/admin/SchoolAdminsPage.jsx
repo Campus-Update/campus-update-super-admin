@@ -4,22 +4,23 @@ import Topbar from './Topbar.jsx'
 import { StatCard, StatusBadge, AvatarChip, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
 import { AdminFormModal, SuccessModal, DeactivateModal } from './modals.jsx'
 import { usersApi, adminApi, adminsApi } from '../../lib/api.js'
+import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { timeAgo } from '../../lib/format.jsx'
 import { PlusIcon, ViewSmIcon, EditSmIcon, PowerOffIcon } from './Icons.jsx'
 
-const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', SuperAdmin: 'Platform administrator' }
+const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', CollegeAdmin: 'College administrator', CourseRep: 'Course representative', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', SuperAdmin: 'Platform administrator' }
 const pad = (n) => String(n).padStart(2, '0')
 
 export default function SchoolAdminsPage({ onNavigate }) {
   const [leadOpen, setLeadOpen] = useState(false)
-  const [lf, setLf] = useState({ email: '', password: '', firstName: '', lastName: '', institutionId: '' })
+  const [lf, setLf] = useState({ email: '', institutionId: '' })
   const [leadErr, setLeadErr] = useState('')
   const [leadBusy, setLeadBusy] = useState(false)
   const [leadMsg, setLeadMsg] = useState('')
   const [schoolsList, setSchoolsList] = useState([])
   const createLead = async (e) => {
     e.preventDefault(); setLeadBusy(true); setLeadErr('');
-    try { await adminsApi.createLead(lf); setLeadMsg('Lead administrator created.'); setLeadOpen(false); setLf({ email: '', password: '', firstName: '', lastName: '', institutionId: '' }); load(); }
+    try { await adminsApi.createLead(lf); setLeadMsg('Invitation sent. The lead administrator can set up their account from the email.'); setLeadOpen(false); setLf({ email: '', institutionId: '' }); load(); }
     catch (e2) { setLeadErr(e2.message); } finally { setLeadBusy(false); }
   };
   const [menu, setMenu] = useState(null)
@@ -35,12 +36,15 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const [noAdminSchools, setNoAdminSchools] = useState(0)
   const load = () => {
     adminApi.users({ pageSize: 200 }).then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role)))).catch(() => setAdmins([]))
-    adminApi.schools({ pageSize: 100 }).then((d) => { const items = d?.items || []; setNoAdminSchools(items.filter((s) => (s.adminCount ?? 0) === 0).length); setSchoolsList(items); }).catch(() => {})
+    adminApi.schools({ pageSize: 100 }).then((d) => { const items = d?.items || []; setNoAdminSchools(items.filter((s) => (s.adminCount ?? 0) === 0).length); setSchoolsList(mergeSchools(items, getSavedSchools())); }).catch(() => setSchoolsList(getSavedSchools()))
   }
   useEffect(() => { load() }, [])
 
   const active = admins.filter((a) => a.isActive).length
-  const institutionOptions = ['All Institutions', ...new Set(admins.map((a) => a.institutionName).filter(Boolean))]
+  const institutionOptions = ['All Institutions', ...new Set([
+    ...schoolsList.map((school) => school.name),
+    ...admins.map((admin) => admin.institutionName),
+  ].filter(Boolean))]
   const visible = admins.filter((r) => {
     const roleMatches = roleFilter === 'All roles' || (ROLE_LABEL[r.role] || r.role) === roleFilter
     const institutionMatches = institutionFilter === 'All Institutions' || r.institutionName === institutionFilter
@@ -67,7 +71,19 @@ export default function SchoolAdminsPage({ onNavigate }) {
     setBusy(true)
     setFormError('')
     try {
-      await usersApi.createAdmin({ email: f.email, password: f.password, firstName: f.firstName, lastName: f.lastName, institutionId: f.institutionId })
+      await usersApi.createAdmin({
+        email: f.email,
+        password: f.password,
+        firstName: f.firstName,
+        lastName: f.lastName,
+        institutionId: f.institutionId,
+        role: f.role,
+        collegeId: f.collegeId,
+        facultyId: f.facultyId,
+        departmentId: f.departmentId,
+        programmeId: f.programmeId,
+        academicLevelId: f.academicLevelId,
+      })
       load()
       setModal('success')
     } catch (e) {
@@ -85,6 +101,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
         <main className="flex min-w-0 flex-1 flex-col gap-4 md:gap-6">
           <div className="flex flex-col gap-4">
             <Topbar title="School administrators" subtitle="Who can publish, and where" onMenu={() => setNavOpen(true)} />
+            {leadMsg && <p role="status" className="rounded-lg bg-[#ECFDF3] px-4 py-3 text-sm text-[#027A48]">{leadMsg}</p>}
             <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -117,7 +134,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
             <div className="flex flex-col gap-4 px-4 pt-6 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex w-full max-w-[640px] flex-wrap items-center gap-4">
                 <SearchInput placeholder="Search by name, email or institution" value={search} onChange={(e) => setSearch(e.target.value)} />
-                <FilterSelect value={roleFilter} onChange={setRoleFilter} options={['All roles', 'Institution administrator', 'News administrator', 'Calendar administrator']} />
+                <FilterSelect value={roleFilter} onChange={setRoleFilter} options={['All roles', 'Institution administrator', 'College administrator', 'Faculty administrator', 'Department administrator', 'Course representative', 'News administrator', 'Calendar administrator']} />
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 <FilterSelect value={institutionFilter} onChange={setInstitutionFilter} options={institutionOptions} />
@@ -210,12 +227,9 @@ export default function SchoolAdminsPage({ onNavigate }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form onSubmit={createLead} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <h2 className="text-sm font-semibold">Provision a lead administrator</h2>
-            <p className="mb-3 text-xs text-[#6B7280]">Contract §11: leads manage their institution’s news, calendars and delegated admins.</p>
+            <p className="mb-3 text-xs text-[#6B7280]">An invitation will be sent so the lead administrator can complete their account setup.</p>
             <div className="grid gap-2">
-              <input className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" placeholder="First name" required value={lf.firstName} onChange={(e) => setLf({ ...lf, firstName: e.target.value })} />
-              <input className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" placeholder="Last name" required value={lf.lastName} onChange={(e) => setLf({ ...lf, lastName: e.target.value })} />
               <input className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" type="email" placeholder="Email" required value={lf.email} onChange={(e) => setLf({ ...lf, email: e.target.value })} />
-              <input className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" type="password" placeholder="Password (12+ chars)" required minLength={12} value={lf.password} onChange={(e) => setLf({ ...lf, password: e.target.value })} />
               <select className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" required value={lf.institutionId} onChange={(e) => setLf({ ...lf, institutionId: e.target.value })}>
                 <option value="">Institution…</option>
                 {schoolsList.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}

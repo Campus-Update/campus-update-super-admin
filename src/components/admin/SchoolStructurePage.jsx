@@ -1,66 +1,52 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { PlusIcon } from './Icons.jsx'
+import { adminApi } from '../../lib/api.js'
+import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 
-const STORAGE_KEY = 'cu_school_structure'
-
-const DEFAULT_STRUCTURE = {
-  faculties: [
-    {
-      id: 'computing',
-      name: 'Faculty of Computing & IT (FOCIT)',
-      departments: ['Computer Science', 'Software Engineering', 'Cyber Security'].map((name, index) => ({
-        id: `computing-${index}`,
-        name,
-        active: true,
-      })),
-    },
-    {
-      id: 'science',
-      name: 'Faculty of Science',
-      departments: ['Biochemistry', 'Food Science & Technology', 'Radiography'].map((name, index) => ({
-        id: `science-${index}`,
-        name,
-        active: true,
-      })),
-    },
-    {
-      id: 'engineering',
-      name: 'Faculty of Engineering',
-      departments: ['Civil Engineering', 'Electrical Engineering', 'Mechanical Engineering'].map((name, index) => ({
-        id: `engineering-${index}`,
-        name,
-        active: true,
-      })),
-    },
-    {
-      id: 'health',
-      name: 'Faculty of Health Sciences',
-      departments: ['Nursing', 'Public Health', 'Medical Laboratory Science'].map((name, index) => ({
-        id: `health-${index}`,
-        name,
-        active: true,
-      })),
-    },
-  ],
-  levelsInUse: {
-    Colleges: true,
-    Faculties: true,
-    Departments: true,
-    'Academic levels': true,
-  },
-  academicLevels: ['100 level', '200 level', '300 level', '400 level', '500 level'],
+const EMPTY_STRUCTURE = {
+  faculties: [],
+  levelsInUse: { Colleges: false, Faculties: false, Departments: false, 'Academic levels': false },
+  academicLevels: [],
+  programmes: [],
 }
 
-function getInitialStructure() {
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY))
-    if (saved?.faculties && saved?.levelsInUse && saved?.academicLevels) return saved
-  } catch {
-    return DEFAULT_STRUCTURE
+function mapSchoolStructure(school) {
+  const settings = school.structureSettings || {}
+  const faculties = (school.faculties || []).map((faculty) => ({
+    ...faculty,
+    active: faculty.isActive !== false,
+    departments: (faculty.departments || []).map((department) => ({
+      ...department,
+      facultyId: department.facultyId || faculty.id,
+      active: department.isActive !== false,
+    })),
+  }))
+  const allDepartments = [
+    ...faculties.flatMap((faculty) => faculty.departments),
+    ...(school.departments || []),
+  ]
+  const programmes = [...new Map(allDepartments.flatMap((department) =>
+    (department.programmes || []).map((programme) => [programme.id, {
+      ...programme,
+      departmentId: department.id,
+      facultyId: department.facultyId || null,
+    }]),
+  )).values()]
+  return {
+    faculties,
+    levelsInUse: {
+      Colleges: !!settings.usesColleges,
+      Faculties: !!settings.usesFaculties,
+      Departments: !!settings.usesDepartments,
+      'Academic levels': !!settings.usesAcademicLevels,
+    },
+    programmes,
+    academicLevels: programmes.flatMap((programme) =>
+      (programme.levels || []).map((level) => ({ ...level, programmeId: programme.id })),
+    ),
   }
-  return DEFAULT_STRUCTURE
 }
 
 function ActivePill({ active }) {
@@ -72,7 +58,7 @@ function ActivePill({ active }) {
   )
 }
 
-function Switch({ checked, onChange, label }) {
+function Switch({ checked, onChange, label, disabled }) {
   return (
     <button
       type="button"
@@ -80,7 +66,8 @@ function Switch({ checked, onChange, label }) {
       aria-checked={checked}
       aria-label={label}
       onClick={onChange}
-      className={`relative h-5 w-10 shrink-0 rounded-full transition-colors ${checked ? 'bg-[#4F46E5]' : 'bg-[#D1D5DB]'}`}
+      disabled={disabled}
+      className={`relative h-5 w-10 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-[#4F46E5]' : 'bg-[#D1D5DB]'}`}
     >
       <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
@@ -88,59 +75,188 @@ function Switch({ checked, onChange, label }) {
 }
 
 export default function SchoolStructurePage({ onNavigate }) {
-  const [structure, setStructure] = useState(getInitialStructure)
+  const [schools, setSchools] = useState([])
+  const [institutionId, setInstitutionId] = useState('')
+  const [structure, setStructure] = useState(EMPTY_STRUCTURE)
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [modal, setModal] = useState(null)
   const [departmentName, setDepartmentName] = useState('')
   const [levelName, setLevelName] = useState('')
+  const [levelProgrammeId, setLevelProgrammeId] = useState('')
   const [menu, setMenu] = useState(null)
   const [error, setError] = useState('')
 
-  const save = (next) => {
+  useEffect(() => {
+    adminApi.schools({ pageSize: 100 })
+      .then((response) => {
+        const items = mergeSchools(response?.items || [], getSavedSchools())
+        setSchools(items)
+        if (items.length) setInstitutionId((current) => current || String(items[0].id))
+      })
+      .catch((e) => {
+        const saved = getSavedSchools()
+        setSchools(saved)
+        if (saved.length) setInstitutionId((current) => current || String(saved[0].id))
+        setError(`Could not load institutions: ${e.message}`)
+      })
+  }, [])
+
+  useEffect(() => {
+    if (!institutionId) {
+      setStructure(EMPTY_STRUCTURE)
+      setLoading(false)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setError('')
+    adminApi.school(institutionId)
+      .then((school) => {
+        if (active) setStructure(mapSchoolStructure(school))
+      })
+      .catch((e) => {
+        if (active) {
+          setStructure(EMPTY_STRUCTURE)
+          setError(`Could not load school structure: ${e.message}`)
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [institutionId])
+
+  const saveSettings = async (label, checked) => {
+    const settingNames = {
+      Colleges: 'usesColleges',
+      Faculties: 'usesFaculties',
+      Departments: 'usesDepartments',
+      'Academic levels': 'usesAcademicLevels',
+    }
+    const next = { ...structure.levelsInUse, [label]: !checked }
+    setSaving(true)
+    setError('')
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-      setStructure(next)
-      setError('')
-      return true
+      await adminApi.updateSchoolStructureSettings(institutionId, {
+        usesColleges: next.Colleges,
+        usesFaculties: next.Faculties,
+        usesDepartments: next.Departments,
+        usesAcademicLevels: next['Academic levels'],
+      })
+      setStructure((current) => ({ ...current, levelsInUse: next }))
     } catch (e) {
-      setError(`Could not save school structure: ${e.message}`)
-      return false
+      setError(`Could not save ${settingNames[label]}: ${e.message}`)
+    } finally {
+      setSaving(false)
     }
   }
 
-  const updateDepartment = (facultyId, departmentId, update) => {
-    save({
-      ...structure,
-      faculties: structure.faculties.map((faculty) => faculty.id !== facultyId ? faculty : ({
-        ...faculty,
-        departments: faculty.departments.map((department) =>
-          department.id === departmentId ? { ...department, ...update } : department,
-        ),
-      })),
-    })
+  const updateDepartment = async (facultyId, departmentId, update) => {
+    const faculty = structure.faculties.find((item) => item.id === facultyId)
+    const department = faculty?.departments.find((item) => item.id === departmentId)
+    if (!department) return
+    setSaving(true)
+    setError('')
+    try {
+      await adminApi.updateSchoolStructureItem(institutionId, 'departments', departmentId, {
+        name: update.name || department.name,
+        code: department.code || null,
+        parentId: facultyId,
+        sortOrder: faculty.departments.findIndex((item) => item.id === departmentId),
+        isActive: update.active ?? department.active,
+      })
+      setStructure((current) => ({
+        ...current,
+        faculties: current.faculties.map((item) => item.id !== facultyId ? item : ({
+          ...item,
+          departments: item.departments.map((child) => child.id === departmentId ? { ...child, ...update } : child),
+        })),
+      }))
+    } catch (e) {
+      setError(`Could not update department: ${e.message}`)
+    } finally {
+      setSaving(false)
+    }
   }
 
-  const submitModal = (event) => {
+  const submitModal = async (event) => {
     event.preventDefault()
     const value = modal?.type === 'level' ? levelName.trim() : departmentName.trim()
-    if (!value) return
-
-    const next = modal.type === 'level'
-      ? { ...structure, academicLevels: [...structure.academicLevels, value] }
-      : {
-          ...structure,
-          faculties: structure.faculties.map((faculty) => faculty.id !== modal.facultyId ? faculty : ({
-            ...faculty,
-            departments: modal.departmentId
-              ? faculty.departments.map((department) => department.id === modal.departmentId ? { ...department, name: value } : department)
-              : [...faculty.departments, { id: `department-${Date.now()}`, name: value, active: true }],
+    if (!value || !institutionId) return
+    setSaving(true)
+    setError('')
+    try {
+      if (modal.type === 'level') {
+        const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
+          name: value,
+          code: null,
+          parentId: levelProgrammeId,
+          sortOrder: structure.programmes.find((programme) => programme.id === levelProgrammeId)?.levels?.length || 0,
+          isActive: true,
+        })
+        setStructure((current) => ({
+          ...current,
+          academicLevels: [...current.academicLevels, {
+            id: created.id,
+            name: created.name,
+            programmeId: levelProgrammeId,
+            sortOrder: created.sortOrder,
+          }],
+          programmes: current.programmes.map((programme) => programme.id !== levelProgrammeId ? programme : ({
+            ...programme,
+            levels: [...(programme.levels || []), created],
           })),
+        }))
+      } else if (modal.departmentId) {
+        const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
+        if (department) {
+          await adminApi.updateSchoolStructureItem(institutionId, 'departments', modal.departmentId, {
+            name: value,
+            code: department.code || null,
+            parentId: modal.facultyId,
+            sortOrder: structure.faculties.find((item) => item.id === modal.facultyId).departments.findIndex((item) => item.id === modal.departmentId),
+            isActive: department.active,
+          })
+          setStructure((current) => ({
+            ...current,
+            faculties: current.faculties.map((faculty) => faculty.id !== modal.facultyId ? faculty : ({
+              ...faculty,
+              departments: faculty.departments.map((item) => item.id === modal.departmentId ? { ...item, name: value } : item),
+            })),
+          }))
         }
-
-    if (save(next)) {
+      } else {
+        const faculty = structure.faculties.find((item) => item.id === modal.facultyId)
+        const created = await adminApi.createSchoolStructureItem(institutionId, 'departments', {
+          name: value,
+          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          parentId: modal.facultyId,
+          sortOrder: faculty.departments.length,
+          isActive: true,
+        })
+        if (!created?.id) {
+          const school = await adminApi.school(institutionId)
+          setStructure(mapSchoolStructure(school))
+        } else {
+          setStructure((current) => ({
+            ...current,
+            faculties: current.faculties.map((item) => item.id !== modal.facultyId ? item : ({
+              ...item,
+              departments: [...item.departments, { ...created, active: created.isActive !== false }],
+            })),
+          }))
+        }
+      }
       setModal(null)
       setDepartmentName('')
       setLevelName('')
+      setLevelProgrammeId('')
+    } catch (e) {
+      setError(`Could not save school structure: ${e.message}`)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -152,17 +268,35 @@ export default function SchoolStructurePage({ onNavigate }) {
         <main className="flex min-w-0 flex-1 flex-col gap-4 md:gap-6">
           <Topbar
             title="School structure"
-            subtitle="Set up faculties, departments, and academic levels. Changes save on this device."
+            subtitle="Manage the structure used by this institution across Campus Update."
             onMenu={() => setNavOpen(true)}
           />
 
+          <label className="flex max-w-xl flex-col gap-2 text-sm font-medium text-[#374151]">
+            Institution
+            <select
+              value={institutionId}
+              disabled={saving}
+              onChange={(event) => setInstitutionId(event.target.value)}
+              className="h-11 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5] disabled:opacity-50"
+            >
+              <option value="">Select institution</option>
+              {schools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+            </select>
+          </label>
+
           {error && <p role="alert" className="rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
+          {loading && <p role="status" className="text-sm text-[#6B7280]">Loading school structure…</p>}
+          {!loading && institutionId && !structure.faculties.length && !error && (
+            <p className="rounded-lg border border-[#E5E7EB] bg-white px-4 py-3 text-sm text-[#6B7280]">No faculties have been added to this institution yet.</p>
+          )}
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(300px,0.95fr)]">
             <div className="flex min-w-0 flex-col gap-2">
               {structure.faculties.map((faculty) => (
                 <section key={faculty.id} className="overflow-visible rounded-lg border border-[#E5E7EB] bg-white">
-                  <table className="w-full table-fixed border-collapse">
+                  <div className="overflow-x-auto">
+                  <table className="w-full min-w-[400px] table-fixed border-collapse">
                     <thead>
                       <tr className="h-8 border-b border-[#E5E7EB]">
                         <th className="w-[38%] px-2 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Faculty</th>
@@ -197,7 +331,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                                     setModal({ type: 'department', facultyId: faculty.id, departmentId: department.id })
                                     setMenu(null)
                                   }}>Edit department</button>
-                                  <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => {
+                                  <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => {
                                     updateDepartment(faculty.id, department.id, { active: !department.active })
                                     setMenu(null)
                                   }}>{department.active ? 'Deactivate' : 'Activate'}</button>
@@ -209,11 +343,13 @@ export default function SchoolStructurePage({ onNavigate }) {
                       })}
                     </tbody>
                   </table>
+                  </div>
                   <div className="px-2 py-1">
                     <button
                       type="button"
+                      disabled={saving || loading}
                       onClick={() => { setDepartmentName(''); setModal({ type: 'department', facultyId: faculty.id }) }}
-                      className="inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA]"
+                      className="inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
                     >
                       Add Department
                       <PlusIcon className="h-3.5 w-3.5" stroke="#fff" />
@@ -236,10 +372,8 @@ export default function SchoolStructurePage({ onNavigate }) {
                       <Switch
                         checked={checked}
                         label={`${label} in use`}
-                        onChange={() => save({
-                          ...structure,
-                          levelsInUse: { ...structure.levelsInUse, [label]: !checked },
-                        })}
+                        disabled={saving || loading || !institutionId}
+                        onChange={() => saveSettings(label, checked)}
                       />
                     </div>
                   ))}
@@ -251,16 +385,18 @@ export default function SchoolStructurePage({ onNavigate }) {
                 {structure.levelsInUse['Academic levels'] ? (
                   <div className="flex flex-wrap gap-2">
                     {structure.academicLevels.map((level) => (
-                      <span key={level} className="rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">{level}</span>
+                      <span key={level.id} className="rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">{level.name}</span>
                     ))}
+                    {!structure.academicLevels.length && <p className="text-xs text-[#6B7280]">No academic levels have been configured.</p>}
                   </div>
                 ) : (
                   <p className="text-xs text-[#6B7280]">Academic levels are turned off for this school.</p>
                 )}
                 <button
                   type="button"
-                  onClick={() => { setLevelName(''); setModal({ type: 'level' }) }}
-                  className="mt-3 inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA]"
+                  disabled={saving || loading || !institutionId}
+                  onClick={() => { setLevelName(''); setLevelProgrammeId(''); setModal({ type: 'level' }) }}
+                  className="mt-3 inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
                 >
                   Add level
                   <PlusIcon className="h-3.5 w-3.5" stroke="#fff" />
@@ -287,9 +423,25 @@ export default function SchoolStructurePage({ onNavigate }) {
                 className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]"
               />
             </label>
+            {modal.type === 'level' && (
+              <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
+                Programme
+                <select
+                  required
+                  value={levelProgrammeId}
+                  onChange={(event) => setLevelProgrammeId(event.target.value)}
+                  className="h-10 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5]"
+                >
+                  <option value="" disabled>Select programme</option>
+                  {structure.programmes.map((programme) => (
+                    <option key={programme.id} value={programme.id}>{programme.name}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <div className="mt-6 flex justify-end gap-3">
               <button type="button" onClick={() => setModal(null)} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm text-[#374151]">Cancel</button>
-              <button type="submit" className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white hover:bg-[#4338CA]">Save</button>
+              <button type="submit" disabled={saving} className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white hover:bg-[#4338CA] disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </form>
         </div>

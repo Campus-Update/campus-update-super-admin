@@ -13,11 +13,15 @@ const ROLE_LABEL = {
   InstitutionAdmin: 'School admin',
   LeadSchoolAdmin: 'School admin',
   SchoolAdmin: 'School admin',
+  CollegeAdmin: 'College administrator',
+  FacultyAdmin: 'Faculty administrator',
+  DepartmentAdmin: 'Department administrator',
+  CourseRep: 'Course representative',
   NewsAdmin: 'School admin',
   CalendarAdmin: 'School admin',
   SuperAdmin: 'Platform admin',
 }
-const isSchoolAdmin = (user) => ROLE_LABEL[user.role] === 'School admin'
+const isSchoolAdmin = (user) => ['InstitutionAdmin', 'LeadSchoolAdmin', 'SchoolAdmin', 'CollegeAdmin', 'FacultyAdmin', 'DepartmentAdmin', 'CourseRep', 'NewsAdmin', 'CalendarAdmin'].includes(user.role)
 const isSuspended = (user) => user.isSuspended || user.status === 'Suspended'
 const isActive = (user) => user.isActive && !isSuspended(user)
 const isDeactivated = (user) => !user.isActive && !isSuspended(user)

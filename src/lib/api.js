@@ -107,7 +107,7 @@ export const authApi = {
   resetPassword: (b) => api('/api/v1/auth/reset-password', { method: 'POST', body: b, auth: false }),
   profile: () => api('/api/v1/auth/profile'),
   updateProfile: (b) => api('/api/v1/auth/profile', { method: 'PUT', body: b }),
-  uploadPhoto: (body) => api('/api/v1/auth/profile/photo', { method: 'POST', body }),
+  uploadPhoto: (form) => api('/api/v1/auth/profile/photo', { method: 'POST', form }),
   changePassword: (b) => api('/api/v1/auth/change-password', { method: 'POST', body: b }),
   sessions: () => api('/api/v1/auth/sessions'),
   notificationPreferences: () => api('/api/v1/auth/notification-preferences'),
@@ -122,7 +122,7 @@ export const schoolsApi = {
 }
 
 export const usersApi = {
-  createAdmin: (b) => api('/api/v1/admin/users', { method: 'POST', body: b }),
+  createAdmin: (b) => api('/api/v1/admin/administrators', { method: 'POST', body: b }),
   patch: (id, b) => api(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: b }),
 }
 
@@ -141,6 +141,10 @@ export const adminApi = {
   platformSettings: () => api('/api/v1/admin/platform-settings'),
   savePlatformSettings: (b) => api('/api/v1/admin/platform-settings', { method: 'PUT', body: b }),
   departments: () => api('/api/v1/departments'),
+  school: (id) => api(`/api/v1/admin/schools/${id}`),
+  updateSchoolStructureSettings: (institutionId, body) => api(`/api/v1/admin/schools/${institutionId}/structure/settings`, { method: 'PUT', body }),
+  createSchoolStructureItem: (institutionId, kind, body) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}`, { method: 'POST', body }),
+  updateSchoolStructureItem: (institutionId, kind, id, body) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}/${id}`, { method: 'PUT', body }),
   audit: (params) => qsApi('/api/v1/admin/audit', params),
   schools: (params) => qsApi('/api/v1/admin/schools', params),
   users: (params) => qsApi('/api/v1/admin/users', params),

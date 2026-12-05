@@ -1,17 +1,83 @@
 import { useEffect, useState } from 'react'
 import { ModalShell, Field, inputCls, selectCls, SelectWrap, CompactButtons } from './ui.jsx'
-import { schoolsApi } from '../../lib/api.js'
+import { adminApi } from '../../lib/api.js'
+import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { WarningIcon, TrashIcon, SealCheckIcon, CloseIcon, OctagonPauseLg } from './Icons.jsx'
 
-const ROLES = ['Institution administrator', 'Faculty administrator', 'Department administrator']
+const ADMIN_ROLES = [
+  { value: 'FacultyAdmin', label: 'Faculty administrator' },
+  { value: 'DepartmentAdmin', label: 'Department administrator' },
+  { value: 'CollegeAdmin', label: 'College administrator' },
+  { value: 'CourseRep', label: 'Course representative' },
+]
 const INSTITUTIONS = ['Lead City University', 'University of Ibadan', 'University of Lagos', 'Obafemi Awolowo University']
+
+function getAdministratorScope(school) {
+  const faculties = school?.faculties || []
+  const departments = [
+    ...faculties.flatMap((faculty) => (faculty.departments || []).map((department) => ({
+      ...department,
+      facultyId: department.facultyId || faculty.id,
+    }))),
+    ...(school?.departments || []),
+  ]
+  const uniqueDepartments = [...new Map(departments.map((department) => [department.id, department])).values()]
+  const programmes = uniqueDepartments.flatMap((department) => (department.programmes || []).map((programme) => ({
+    ...programme,
+    departmentId: department.id,
+    facultyId: department.facultyId || null,
+  })))
+  return { colleges: school?.colleges || [], faculties, departments: uniqueDepartments, programmes }
+}
 
 export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', busy = false }) {
   const editing = mode === 'edit'
   const [insts, setInsts] = useState([])
+  const [institutionError, setInstitutionError] = useState('')
+  const [institutionId, setInstitutionId] = useState('')
+  const [selectedRole, setSelectedRole] = useState('')
+  const [schoolScope, setSchoolScope] = useState({ colleges: [], faculties: [], departments: [], programmes: [] })
+  const [scopeError, setScopeError] = useState('')
+  const [departmentId, setDepartmentId] = useState('')
+  const [programmeId, setProgrammeId] = useState('')
   useEffect(() => {
-    schoolsApi.list().then((d) => setInsts(Array.isArray(d) ? d : [])).catch(() => {})
+    adminApi.schools({ pageSize: 100 })
+      .then((d) => {
+        const items = mergeSchools(d?.items || [], getSavedSchools())
+        setInsts(items)
+        if (items.length) setInstitutionId(String(items[0].id))
+      })
+      .catch((e) => {
+        const items = getSavedSchools()
+        setInsts(items)
+        if (items.length) setInstitutionId(String(items[0].id))
+        setInstitutionError(`Could not load institutions: ${e.message}`)
+      })
   }, [])
+  useEffect(() => {
+    if (!institutionId) {
+      setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [] })
+      return
+    }
+    let active = true
+    adminApi.school(institutionId)
+      .then((school) => {
+        if (active) {
+          setSchoolScope(getAdministratorScope(school))
+          setScopeError('')
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          setSchoolScope({ colleges: [], faculties: [], departments: [], programmes: [] })
+          setScopeError(`Could not load institution structure: ${e.message}`)
+        }
+      })
+    return () => { active = false }
+  }, [institutionId])
+  const selectedDepartment = schoolScope.departments.find((department) => String(department.id) === departmentId)
+  const departmentProgrammes = schoolScope.programmes.filter((programme) => String(programme.departmentId) === departmentId)
+  const selectedProgramme = departmentProgrammes.find((programme) => String(programme.id) === programmeId)
   return (
     <ModalShell width={582}>
       <div className="flex flex-col gap-6 p-8">
@@ -37,8 +103,14 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
             lastName: (fd.get('lastName') || '').trim(),
             email: (fd.get('email') || '').trim(),
             password: fd.get('password') || '',
+            role: fd.get('role') || '',
             institutionId: fd.get('institutionId') || '',
             scope: (fd.get('scope') || '').trim(),
+            collegeId: fd.get('collegeId') || null,
+            facultyId: fd.get('facultyId') || null,
+            departmentId: fd.get('departmentId') || null,
+            programmeId: fd.get('programmeId') || null,
+            academicLevelId: fd.get('academicLevelId') || null,
           })
         }}>
           <div className="flex flex-col gap-5 sm:flex-row">
@@ -60,25 +132,99 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
           <div className="flex flex-col gap-5 sm:flex-row">
             <Field label="Role">
               <SelectWrap>
-                <select className={selectCls} defaultValue={editing ? ROLES[0] : ''}>
+                <select name="role" required className={selectCls} value={selectedRole} onChange={(event) => {
+                  setSelectedRole(event.target.value)
+                  setDepartmentId('')
+                  setProgrammeId('')
+                }}>
                   {!editing && <option value="" disabled>Select a role</option>}
-                  {ROLES.map((r) => (
-                    <option key={r}>{r}</option>
+                  {ADMIN_ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>{r.label}</option>
                   ))}
                 </select>
               </SelectWrap>
             </Field>
             <Field label="Institution">
               <SelectWrap>
-                <select name="institutionId" required className={selectCls} defaultValue={editing ? (insts[0]?.id || '') : ''}>
+                <select name="institutionId" required className={selectCls} value={institutionId} onChange={(event) => {
+                  setInstitutionId(event.target.value)
+                  setDepartmentId('')
+                  setProgrammeId('')
+                }}>
                   {!editing && <option value="" disabled>Select institution</option>}
-                  {(insts.length ? insts : INSTITUTIONS.map((n) => ({ id: n, name: n }))).map((r) => (
+                  {!insts.length && <option value="" disabled>No institutions available</option>}
+                  {insts.map((r) => (
                     <option key={r.id} value={r.id}>{r.name}</option>
                   ))}
                 </select>
               </SelectWrap>
             </Field>
           </div>
+          {institutionError && <p role="alert" className="text-sm text-[#D92D20]">{institutionError}</p>}
+          {selectedRole === 'CollegeAdmin' && (
+            <Field label="College">
+              <SelectWrap>
+                <select name="collegeId" required className={selectCls} defaultValue="">
+                  <option value="" disabled>Select college</option>
+                  {schoolScope.colleges.map((college) => <option key={college.id} value={college.id}>{college.name}</option>)}
+                </select>
+              </SelectWrap>
+            </Field>
+          )}
+          {selectedRole === 'FacultyAdmin' && (
+            <Field label="Faculty">
+              <SelectWrap>
+                <select name="facultyId" required className={selectCls} defaultValue="">
+                  <option value="" disabled>Select faculty</option>
+                  {schoolScope.faculties.map((faculty) => <option key={faculty.id} value={faculty.id}>{faculty.name}</option>)}
+                </select>
+              </SelectWrap>
+            </Field>
+          )}
+          {selectedRole === 'DepartmentAdmin' && (
+            <Field label="Department">
+              <SelectWrap>
+                <select name="departmentId" required className={selectCls} value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
+                  <option value="" disabled>Select department</option>
+                  {schoolScope.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+                </select>
+                <input type="hidden" name="facultyId" value={selectedDepartment?.facultyId || ''} />
+              </SelectWrap>
+            </Field>
+          )}
+          {selectedRole === 'CourseRep' && (
+            <div className="flex flex-col gap-5">
+              <Field label="Department">
+                <SelectWrap>
+                  <select name="departmentId" required className={selectCls} value={departmentId} onChange={(event) => {
+                    setDepartmentId(event.target.value)
+                    setProgrammeId('')
+                  }}>
+                    <option value="" disabled>Select department</option>
+                    {schoolScope.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+                  </select>
+                  <input type="hidden" name="facultyId" value={selectedDepartment?.facultyId || ''} />
+                </SelectWrap>
+              </Field>
+              <Field label="Programme">
+                <SelectWrap>
+                  <select name="programmeId" required className={selectCls} value={programmeId} onChange={(event) => setProgrammeId(event.target.value)} disabled={!departmentId}>
+                    <option value="" disabled>Select programme</option>
+                    {departmentProgrammes.map((programme) => <option key={programme.id} value={programme.id}>{programme.name}</option>)}
+                  </select>
+                </SelectWrap>
+              </Field>
+              <Field label="Academic level">
+                <SelectWrap>
+                  <select name="academicLevelId" required className={selectCls} defaultValue="" disabled={!selectedProgramme}>
+                    <option value="" disabled>Select level</option>
+                    {(selectedProgramme?.levels || []).map((level) => <option key={level.id} value={level.id}>{level.name}</option>)}
+                  </select>
+                </SelectWrap>
+              </Field>
+            </div>
+          )}
+          {scopeError && <p role="alert" className="text-sm text-[#D92D20]">{scopeError}</p>}
           <Field
             label="Scope"
             required={false}
