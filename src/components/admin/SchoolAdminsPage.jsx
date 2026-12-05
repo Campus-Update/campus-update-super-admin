@@ -169,12 +169,12 @@ export default function SchoolAdminsPage({ onNavigate }) {
               <table className="w-full min-w-[1000px] table-fixed border-collapse">
                 <thead>
                   <tr className="h-10">
-                    <TH sort className="w-[24%]">ADMINISTRATOR</TH>
+                    <TH sort className="w-[22%]">ADMINISTRATOR</TH>
                     <TH className="w-[16%]">ROLE</TH>
-                    <TH sort className="w-[10%]">INSTITUTIONS</TH>
-                    <TH sort className="w-[24%]">SCOPE</TH>
-                    <TH sort className="w-[8%]">STATUS</TH>
-                    <TH sort className="w-[11%]">LAST ACTIVE</TH>
+                    <TH sort className="w-[14%]">INSTITUTIONS</TH>
+                    <TH sort className="w-[19%]">SCOPE</TH>
+                    <TH sort className="w-[10%]">STATUS</TH>
+                    <TH sort className="w-[12%]">LAST ACTIVE</TH>
                     <TH sort className="w-[7%]">ACTION</TH>
                   </tr>
                 </thead>
@@ -191,8 +191,12 @@ export default function SchoolAdminsPage({ onNavigate }) {
                         </div>
                       </td>
                       <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{ROLE_LABEL[r.role] || r.role}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.institutionName || '—'}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">Full publishing rights, institution-wide</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">
+                        <span className="block truncate" title={r.institutionName || '—'}>{r.institutionName || '—'}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">
+                        <span className="block truncate" title="Full publishing rights, institution-wide">Full publishing rights, institution-wide</span>
+                      </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
                         <StatusBadge label={r.isActive ? 'Active' : 'Deactivated'} />
                       </td>
