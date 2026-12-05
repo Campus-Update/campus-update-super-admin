@@ -99,10 +99,7 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
           e.preventDefault()
           const fd = new FormData(e.currentTarget)
           onSubmit?.({
-            firstName: (fd.get('firstName') || '').trim(),
-            lastName: (fd.get('lastName') || '').trim(),
             email: (fd.get('email') || '').trim(),
-            password: fd.get('password') || '',
             role: fd.get('role') || '',
             institutionId: fd.get('institutionId') || '',
             scope: (fd.get('scope') || '').trim(),
@@ -113,22 +110,9 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
             academicLevelId: fd.get('academicLevelId') || null,
           })
         }}>
-          <div className="flex flex-col gap-5 sm:flex-row">
-            <Field label="Full name">
-              <input name="firstName" required className={inputCls} defaultValue={editing ? 'Aisha' : ''} placeholder="e.g. Aisha" />
-            </Field>
-            <Field label="Last Name">
-              <input name="lastName" required className={inputCls} defaultValue={editing ? 'Bello' : ''} placeholder="e.g. Bello" />
-            </Field>
-          </div>
           <Field label="Email Address">
             <input name="email" type="email" required className={inputCls} defaultValue={editing ? 'covenantuni@gmail.com' : ''} placeholder="Enter email address" />
           </Field>
-          {!editing && (
-            <Field label="Password" hintTop hint="Minimum of 12 characters.">
-              <input name="password" type="password" required minLength={12} className={inputCls} placeholder="Create a password" />
-            </Field>
-          )}
           <div className="flex flex-col gap-5 sm:flex-row">
             <Field label="Role">
               <SelectWrap>
@@ -273,13 +257,12 @@ function SummaryCard({ rows }) {
   )
 }
 
-export function SuccessModal({ onClose }) {
+export function SuccessModal({ onClose, email = 'covenantuni@gmail.com', role = 'Institution Administrator', institution = 'Leadcity University' }) {
   const rows = [
-    ['Name', 'Aisha Bello'],
-    ['Email', 'covenantuni@gmail.com'],
-    ['Role', 'Institution Administrator'],
-    ['Institution', 'Leadcity University'],
-    ['Status', 'Active', 'text-[#109E75]'],
+    ['Email', email],
+    ['Role', role],
+    ['Institution', institution],
+    ['Status', 'Invitation sent', 'text-[#4F46E5]'],
     ['Added on', 'Aug 27, 2026 · 3:15 PM'],
   ]
   return (
@@ -287,10 +270,9 @@ export function SuccessModal({ onClose }) {
       <div className="flex flex-col gap-6 p-8">
         <div className="flex flex-col items-center gap-3 pt-2 text-center">
           <SealCheckIcon className="h-24 w-24" />
-          <h2 className="text-xl font-semibold leading-6 text-[#111827]">Administator Added Successfully</h2>
+          <h2 className="text-xl font-semibold leading-6 text-[#111827]">Invitation Sent Successfully</h2>
           <p className="text-sm leading-[17px] text-[#6B7280]">
-            Aisha Bello has been successfully added to the system. An invitation email with login credentials has been
-            sent.
+            An invitation email has been sent. The administrator can use the link to set their name and password.
           </p>
         </div>
 

@@ -6,6 +6,7 @@ import { adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 
 const EMPTY_STRUCTURE = {
+  colleges: [],
   faculties: [],
   levelsInUse: { Colleges: false, Faculties: false, Departments: false, 'Academic levels': false },
   academicLevels: [],
@@ -14,6 +15,10 @@ const EMPTY_STRUCTURE = {
 
 function mapSchoolStructure(school) {
   const settings = school.structureSettings || {}
+  const colleges = (school.colleges || []).map((college) => ({
+    ...college,
+    active: college.isActive !== false,
+  }))
   const faculties = (school.faculties || []).map((faculty) => ({
     ...faculty,
     active: faculty.isActive !== false,
@@ -35,6 +40,7 @@ function mapSchoolStructure(school) {
     }]),
   )).values()]
   return {
+    colleges,
     faculties,
     levelsInUse: {
       Colleges: !!settings.usesColleges,
@@ -83,6 +89,8 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
   const [modal, setModal] = useState(null)
   const [departmentName, setDepartmentName] = useState('')
+  const [collegeName, setCollegeName] = useState('')
+  const [facultyName, setFacultyName] = useState('')
   const [levelName, setLevelName] = useState('')
   const [levelProgrammeId, setLevelProgrammeId] = useState('')
   const [menu, setMenu] = useState(null)
@@ -183,12 +191,42 @@ export default function SchoolStructurePage({ onNavigate }) {
 
   const submitModal = async (event) => {
     event.preventDefault()
-    const value = modal?.type === 'level' ? levelName.trim() : departmentName.trim()
+    const value = modal?.type === 'level'
+      ? levelName.trim()
+      : modal?.type === 'college'
+        ? collegeName.trim()
+        : modal?.type === 'faculty'
+          ? facultyName.trim()
+          : departmentName.trim()
     if (!value || !institutionId) return
     setSaving(true)
     setError('')
     try {
-      if (modal.type === 'level') {
+      if (modal.type === 'college') {
+        const created = await adminApi.createSchoolStructureItem(institutionId, 'colleges', {
+          name: value,
+          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          parentId: null,
+          sortOrder: structure.colleges.length,
+          isActive: true,
+        })
+        setStructure((current) => ({
+          ...current,
+          colleges: [...current.colleges, { ...created, active: created.isActive !== false }],
+        }))
+      } else if (modal.type === 'faculty') {
+        const created = await adminApi.createSchoolStructureItem(institutionId, 'faculties', {
+          name: value,
+          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          parentId: modal.collegeId || null,
+          sortOrder: structure.faculties.filter((faculty) => faculty.collegeId === modal.collegeId).length,
+          isActive: true,
+        })
+        setStructure((current) => ({
+          ...current,
+          faculties: [...current.faculties, { ...created, collegeId: modal.collegeId, active: created.isActive !== false, departments: created.departments || [] }],
+        }))
+      } else if (modal.type === 'level') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
           name: value,
           code: null,
@@ -251,6 +289,8 @@ export default function SchoolStructurePage({ onNavigate }) {
       }
       setModal(null)
       setDepartmentName('')
+      setCollegeName('')
+      setFacultyName('')
       setLevelName('')
       setLevelProgrammeId('')
     } catch (e) {
@@ -293,70 +333,84 @@ export default function SchoolStructurePage({ onNavigate }) {
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(300px,0.95fr)]">
             <div className="flex min-w-0 flex-col gap-2">
-              {structure.faculties.map((faculty) => (
-                <section key={faculty.id} className="overflow-visible rounded-lg border border-[#E5E7EB] bg-white">
-                  <div className="overflow-x-auto">
-                  <table className="w-full min-w-[400px] table-fixed border-collapse">
-                    <thead>
-                      <tr className="h-8 border-b border-[#E5E7EB]">
-                        <th className="w-[38%] px-2 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Faculty</th>
-                        <th className="w-[31%] px-2 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Department</th>
-                        <th className="w-[17%] px-2 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Status</th>
-                        <th className="w-[14%] px-2 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {faculty.departments.map((department, index) => {
-                        const menuId = `${faculty.id}:${department.id}`
-                        return (
-                          <tr key={department.id} className="h-10 border-b border-[#F3F4F6] last:border-0">
-                            <td className="overflow-hidden px-2 text-[11px] font-medium text-[#1F2937]">
-                              {index === 0 ? <span className="block truncate">{faculty.name}</span> : null}
-                            </td>
-                            <td className="overflow-hidden px-2 text-[11px] text-[#344054]"><span className="block truncate">{department.name}</span></td>
-                            <td className="px-2"><ActivePill active={department.active} /></td>
-                            <td className="relative px-2">
-                              <button
-                                type="button"
-                                aria-label={`Actions for ${department.name}`}
-                                onClick={() => setMenu(menu === menuId ? null : menuId)}
-                                className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold tracking-[2px] text-[#6B7280] hover:bg-[#F3F4F6]"
-                              >
-                                ···
-                              </button>
-                              {menu === menuId && (
-                                <div className="absolute right-2 top-8 z-20 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
-                                  <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => {
-                                    setDepartmentName(department.name)
-                                    setModal({ type: 'department', facultyId: faculty.id, departmentId: department.id })
-                                    setMenu(null)
-                                  }}>Edit department</button>
-                                  <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => {
-                                    updateDepartment(faculty.id, department.id, { active: !department.active })
-                                    setMenu(null)
-                                  }}>{department.active ? 'Deactivate' : 'Activate'}</button>
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                  </div>
-                  <div className="px-2 py-1">
-                    <button
-                      type="button"
-                      disabled={saving || loading}
-                      onClick={() => { setDepartmentName(''); setModal({ type: 'department', facultyId: faculty.id }) }}
-                      className="inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
-                    >
-                      Add Department
-                      <PlusIcon className="h-3.5 w-3.5" stroke="#fff" />
-                    </button>
-                  </div>
-                </section>
-              ))}
+              {(structure.colleges.length ? structure.colleges : [{ id: 'unassigned', name: 'Institution structure', active: true }]).map((college) => {
+                const collegeFaculties = structure.faculties.filter((faculty) =>
+                  college.id === 'unassigned' ? !faculty.collegeId : faculty.collegeId === college.id,
+                )
+                return (
+                  <section key={college.id} className="overflow-visible rounded-lg border border-[#E5E7EB] bg-white">
+                    <div className="flex h-12 items-center justify-between px-4">
+                      <div className="flex items-center gap-2">
+                        <button type="button" className="text-[#667085]">⌄</button>
+                        <h2 className="text-sm font-semibold text-[#111827]">{college.name}</h2>
+                      </div>
+                      <button type="button" aria-label={`Actions for ${college.name}`} className="text-[#667085]">···</button>
+                    </div>
+
+                    {collegeFaculties.map((faculty) => (
+                      <section key={faculty.id} className="mx-4 mb-3 overflow-visible rounded-lg border border-[#E5E7EB]">
+                        <div className="flex h-10 items-center px-3 text-xs font-semibold text-[#344054]">
+                          <span className="mr-2">⌄</span>{faculty.name}
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="w-full min-w-[400px] table-fixed border-collapse">
+                            <thead>
+                              <tr className="h-8 border-b border-[#E5E7EB] bg-[#F9FAFB]">
+                                <th className="w-[38%] px-3 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Faculty</th>
+                                <th className="w-[31%] px-3 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Department</th>
+                                <th className="w-[17%] px-3 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Status</th>
+                                <th className="w-[14%] px-3 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {faculty.departments.map((department) => {
+                                const menuId = `${faculty.id}:${department.id}`
+                                return (
+                                  <tr key={department.id} className="h-10 border-b border-[#F3F4F6] last:border-0">
+                                    <td className="overflow-hidden px-3 text-[11px] font-medium text-[#1F2937]">
+                                      <span className="block truncate">{faculty.name}</span>
+                                    </td>
+                                    <td className="overflow-hidden px-3 text-[11px] text-[#344054]"><span className="block truncate">{department.name}</span></td>
+                                    <td className="px-3"><ActivePill active={department.active} /></td>
+                                    <td className="relative px-3">
+                                      <button type="button" aria-label={`Actions for ${department.name}`} onClick={() => setMenu(menu === menuId ? null : menuId)} className="text-sm font-bold tracking-[2px] text-[#6B7280]">···</button>
+                                      {menu === menuId && (
+                                        <div className="absolute right-2 top-8 z-20 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
+                                          <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => { setDepartmentName(department.name); setModal({ type: 'department', facultyId: faculty.id, departmentId: department.id }); setMenu(null) }}>Edit department</button>
+                                          <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => { updateDepartment(faculty.id, department.id, { active: !department.active }); setMenu(null) }}>{department.active ? 'Deactivate' : 'Activate'}</button>
+                                        </div>
+                                      )}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="px-3 py-2">
+                          <button type="button" disabled={saving || loading} onClick={() => { setDepartmentName(''); setModal({ type: 'department', facultyId: faculty.id }) }} className="inline-flex h-8 items-center gap-2 rounded-md bg-[#4F46E5] px-3 text-xs font-medium text-white disabled:opacity-50">
+                            Add Department <PlusIcon className="h-3.5 w-3.5" stroke="#fff" />
+                          </button>
+                        </div>
+                      </section>
+                    ))}
+
+                    {college.id !== 'unassigned' && (
+                      <div className="px-4 pb-4">
+                        <button type="button" disabled={saving || loading} onClick={() => { setFacultyName(''); setModal({ type: 'faculty', collegeId: college.id }) }} className="inline-flex h-8 items-center gap-2 rounded-md bg-[#4F46E5] px-3 text-xs font-medium text-white disabled:opacity-50">
+                          Add Faculty <PlusIcon className="h-3.5 w-3.5" stroke="#fff" />
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )
+              })}
+
+              {institutionId && (
+                <button type="button" disabled={saving || loading} onClick={() => { setCollegeName(''); setModal({ type: 'college' }) }} className="mt-1 inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white disabled:opacity-50">
+                  Add College <PlusIcon className="h-4 w-4" stroke="#fff" />
+                </button>
+              )}
             </div>
 
             <div className="flex flex-col gap-5">
@@ -411,15 +465,38 @@ export default function SchoolStructurePage({ onNavigate }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form onSubmit={submitModal} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
             <h2 className="text-base font-semibold text-[#111827]">
-              {modal.type === 'level' ? 'Add academic level' : modal.departmentId ? 'Edit department' : 'Add department'}
+              {modal.type === 'level'
+                ? 'Add academic level'
+                : modal.type === 'college'
+                  ? 'Add college'
+                  : modal.type === 'faculty'
+                    ? 'Add faculty'
+                    : modal.departmentId ? 'Edit department' : 'Add department'}
             </h2>
             <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
-              {modal.type === 'level' ? 'Level name' : 'Department name'}
+              {modal.type === 'level'
+                ? 'Level name'
+                : modal.type === 'college'
+                  ? 'College name'
+                  : modal.type === 'faculty'
+                    ? 'Faculty name'
+                    : 'Department name'}
               <input
                 autoFocus
                 required
-                value={modal.type === 'level' ? levelName : departmentName}
-                onChange={(event) => modal.type === 'level' ? setLevelName(event.target.value) : setDepartmentName(event.target.value)}
+                value={modal.type === 'level'
+                  ? levelName
+                  : modal.type === 'college'
+                    ? collegeName
+                    : modal.type === 'faculty'
+                      ? facultyName
+                      : departmentName}
+                onChange={(event) => {
+                  if (modal.type === 'level') setLevelName(event.target.value)
+                  else if (modal.type === 'college') setCollegeName(event.target.value)
+                  else if (modal.type === 'faculty') setFacultyName(event.target.value)
+                  else setDepartmentName(event.target.value)
+                }}
                 className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]"
               />
             </label>

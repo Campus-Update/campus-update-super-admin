@@ -28,6 +28,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
+  const [adminResult, setAdminResult] = useState(null)
   const [admins, setAdmins] = useState([])
   const [roleFilter, setRoleFilter] = useState('All roles')
   const [institutionFilter, setInstitutionFilter] = useState('All Institutions')
@@ -73,9 +74,6 @@ export default function SchoolAdminsPage({ onNavigate }) {
     try {
       await usersApi.createAdmin({
         email: f.email,
-        password: f.password,
-        firstName: f.firstName,
-        lastName: f.lastName,
         institutionId: f.institutionId,
         role: f.role,
         collegeId: f.collegeId,
@@ -84,6 +82,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
         programmeId: f.programmeId,
         academicLevelId: f.academicLevelId,
       })
+      setAdminResult(f)
       load()
       setModal('success')
     } catch (e) {
@@ -250,7 +249,12 @@ export default function SchoolAdminsPage({ onNavigate }) {
       </div>
 
       {modal === 'add' && <AdminFormModal mode="add" onClose={() => setModal(null)} onSubmit={addAdmin} error={formError} busy={busy} />}
-      {modal === 'success' && <SuccessModal onClose={() => setModal(null)} />}
+      {modal === 'success' && <SuccessModal
+        onClose={() => setModal(null)}
+        email={adminResult?.email}
+        role={ROLE_LABEL[adminResult?.role] || adminResult?.role}
+        institution={schoolsList.find((school) => String(school.id) === String(adminResult?.institutionId))?.name}
+      />}
       {modal === 'edit' && <AdminFormModal mode="edit" onClose={() => setModal(null)} />}
       {modal === 'deactivate' && <DeactivateModal kind="admin" onClose={() => setModal(null)} />}
     </div>
