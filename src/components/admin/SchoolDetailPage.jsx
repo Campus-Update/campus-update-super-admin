@@ -67,7 +67,7 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
               <StatusPill label={school.status || 'Onboarding'} />
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className={btn}><EditSmIcon className="h-4 w-4" stroke="#374151" /> Edit User</button>
+              <button type="button" className={btn}><EditSmIcon className="h-4 w-4" stroke="#374151" /> Edit School</button>
               <button type="button" className={btn}><PowerOffIcon className="h-4 w-4" stroke="#374151" /> Deactivate</button>
               <button type="button" className="flex h-11 items-center gap-2 rounded-[10px] bg-[#FEE4E2] px-5 text-sm font-semibold leading-5 text-[#D92D20] hover:bg-[#FED2D0]">
                 <TrashIcon className="h-4 w-4" stroke="#D92D20" /> Delete

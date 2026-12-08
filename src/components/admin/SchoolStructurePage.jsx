@@ -80,6 +80,20 @@ function Switch({ checked, onChange, label, disabled }) {
   )
 }
 
+// Trello: the directory should show the school's short name, not a slice of its UUID.
+// Prefer the API acronym; otherwise derive initials from the name ("Osun State University" → OSU).
+function shortName(school) {
+  if (school.acronym) return school.acronym;
+  if (school.code) return school.code;
+  const skip = new Set(['of', 'the', 'and', 'for', 'state']);
+  const initials = String(school.name || '')
+    .split(/\s+/)
+    .filter((w) => w && !skip.has(w.toLowerCase()))
+    .map((w) => w[0].toUpperCase())
+    .join('');
+  return initials || String(school.id).slice(0, 8).toUpperCase();
+}
+
 export default function SchoolStructurePage({ onNavigate }) {
   const [schools, setSchools] = useState([])
   const [institutionId, setInstitutionId] = useState('')
@@ -341,7 +355,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                           <td className="px-3 font-semibold text-[#111827]">
                             <button type="button" onClick={() => setInstitutionId(String(school.id))} className="text-left hover:text-[#4F46E5]">{school.name}</button>
                           </td>
-                          <td className="px-3">{school.acronym || school.code || String(school.id).slice(0, 8).toUpperCase()}</td>
+                          <td className="px-3">{shortName(school)}</td>
                           <td className="px-3">{school.colleges?.length || 0}</td>
                           <td className="px-3">
                             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${status === 'Active' ? 'bg-[#E8F6F2] text-[#027A63]' : 'bg-[#F2F4F7] text-[#667085]'}`}>
