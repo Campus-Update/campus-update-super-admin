@@ -6,6 +6,7 @@ import { StatusPill, SCHOOLS, mapSchool } from './SchoolsPage.jsx'
 import { adminApi } from '../../lib/api.js'
 import { getSavedSchools } from '../../lib/schoolStorage.js'
 import { EditSmIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
+import { ConfirmActionModal } from './modals.jsx'
 
 const STATS = [
   { title: 'Students', value: '00', sub: 'On the platform' },
@@ -37,6 +38,9 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
   const saved = getSavedSchools().find((item) => String(item.id) === String(schoolId))
   const [live, setLive] = useState(null)
+  const [confirm, setConfirm] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
   useEffect(() => {
     adminApi.schools({ pageSize: 100 }).then((d) => {
       const f = (d?.items || []).find((s) => String(s.id) === String(schoolId))
@@ -67,9 +71,19 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
               <StatusPill label={school.status || 'Onboarding'} />
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className={btn}><EditSmIcon className="h-4 w-4" stroke="#374151" /> Edit School</button>
-              <button type="button" className={btn}><PowerOffIcon className="h-4 w-4" stroke="#374151" /> Deactivate</button>
-              <button type="button" className="flex h-11 items-center gap-2 rounded-[10px] bg-[#FEE4E2] px-5 text-sm font-semibold leading-5 text-[#D92D20] hover:bg-[#FED2D0]">
+              <button type="button" className={btn} onClick={() => onNavigate?.('schools')}><EditSmIcon className="h-4 w-4" stroke="#374151" /> Edit School</button>
+              <button
+                type="button"
+                className={btn}
+                onClick={() => { setActionError(''); setConfirm({ kind: school.isActive === false ? 'activate' : 'deactivate' }) }}
+              >
+                <PowerOffIcon className="h-4 w-4" stroke="#374151" /> {school.isActive === false ? 'Activate' : 'Deactivate'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActionError(''); setConfirm({ kind: 'delete' }) }}
+                className="flex h-11 items-center gap-2 rounded-[10px] bg-[#FEE4E2] px-5 text-sm font-semibold leading-5 text-[#D92D20] hover:bg-[#FED2D0]"
+              >
                 <TrashIcon className="h-4 w-4" stroke="#D92D20" /> Delete
               </button>
             </div>
@@ -192,6 +206,47 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
           </section>
         </main>
       </div>
+      {confirm ? (
+        <ConfirmActionModal
+          title={
+            confirm.kind === 'delete' ? 'Delete this school?'
+              : confirm.kind === 'activate' ? 'Activate this school?' : 'Deactivate this school?'
+          }
+          description={
+            confirm.kind === 'delete'
+              ? `${school.name} will be removed from the platform. This cannot be undone.`
+              : confirm.kind === 'activate'
+                ? `${school.name} will be live again and its administrators can publish.`
+                : `${school.name} will be hidden from students and its administrators will be paused.`
+          }
+          confirmLabel={
+            confirm.kind === 'delete' ? 'Delete School'
+              : confirm.kind === 'activate' ? 'Activate School' : 'Deactivate School'
+          }
+          tone={confirm.kind === 'activate' ? 'primary' : 'danger'}
+          busy={busy}
+          error={actionError}
+          onCancel={() => { setConfirm(null); setActionError('') }}
+          onConfirm={async () => {
+            setBusy(true); setActionError('')
+            try {
+              if (confirm.kind === 'delete') {
+                await adminApi.deleteSchool(schoolId)
+                onNavigate?.('schools')
+                if (window) window.location.hash = '/schools'
+              } else {
+                await adminApi.setSchoolStatus(schoolId, confirm.kind === 'activate')
+                setLive((prev) => (prev ? { ...prev, isActive: confirm.kind === 'activate', status: confirm.kind === 'activate' ? 'Live' : 'Paused' } : prev))
+              }
+              setConfirm(null)
+            } catch (e) {
+              setActionError(e.message || 'That did not work. Try again.')
+            } finally {
+              setBusy(false)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

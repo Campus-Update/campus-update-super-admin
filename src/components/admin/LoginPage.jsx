@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import PasswordInput from './PasswordInput.jsx'
 import { authApi, setAuth, setProfile } from '../../lib/api.js'
 
 
@@ -18,7 +19,7 @@ function ForgotBlock({ onBack }) {
       <input className="h-11 rounded-lg border border-[#D1D5DC] px-3 text-sm" type="email" required placeholder="you@campus-update.test" value={email} onChange={(e) => setEmail(e.target.value)} />
       {step === 2 && (<>
         <input className="h-11 rounded-lg border border-[#D1D5DC] px-3 text-sm" required placeholder="8-digit code" value={code} onChange={(e) => setCode(e.target.value)} />
-        <input className="h-11 rounded-lg border border-[#D1D5DC] px-3 text-sm" type="password" required minLength={8} placeholder="New password (8+ chars)" value={np} onChange={(e) => setNp(e.target.value)} />
+        <PasswordInput className="h-11 rounded-lg border border-[#D1D5DC] px-3 text-sm" required minLength={8} placeholder="New password (8+ chars)" value={np} onChange={(e) => setNp(e.target.value)} autoComplete="new-password" />
       </>)}
       {err && <p className="text-sm text-red-600">{err}</p>}
       <button type="submit" className="h-11 rounded-lg bg-[#4F46E5] text-sm font-semibold text-white" disabled={busy}>{busy ? 'Working…' : step === 1 ? 'Send reset code' : 'Set new password'}</button>
@@ -80,14 +81,14 @@ export default function LoginPage({ onLoggedIn }) {
           </div>
           <div className="flex flex-col gap-2">
             <label className="text-sm font-medium leading-5 text-[#374151]" htmlFor="cu-pass">Password</label>
-            <input
+            <PasswordInput
               id="cu-pass"
-              type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="h-12 w-full rounded-lg border border-[#D1D5DC] bg-white px-4 text-sm text-[#111827] outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#EEEDFD]"
               placeholder="••••••••••••"
+              autoComplete="current-password"
             />
           </div>
 

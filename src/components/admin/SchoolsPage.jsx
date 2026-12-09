@@ -3,6 +3,7 @@ import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { StatCard, AvatarChip, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
 import { AddSchoolModal, SchoolSuccessModal } from './schoolsModals.jsx'
+import { ConfirmActionModal } from './modals.jsx'
 import { schoolsApi, adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools, saveSchool } from '../../lib/schoolStorage.js'
 import { PlusIcon } from './Icons.jsx'
@@ -66,6 +67,12 @@ export default function SchoolsPage({ onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const reloadSchools = () => adminApi.schools({ pageSize: 100 }).then((d) => {
+    setSchools(mergeSchools((d?.items || []).map(mapSchool), getSavedSchools()))
+  }).catch(() => {})
 
   const rows = useMemo(() => {
     let r = schools.filter((s) => (status === 'All' || status === 'Deactivated' ? s.status === status || (status === 'All' && true) : s.status === status) && (status === 'All' || s.status === status) && `${s.name} ${s.loc} ${s.status}`.toLowerCase().includes(q.toLowerCase()))
@@ -209,7 +216,10 @@ export default function SchoolsPage({ onNavigate }) {
                         <DotsMenu open={menu === s.id} onToggle={() => setMenu(menu === s.id ? null : s.id)} items={[
                           { label: 'View Details', onClick: () => { setMenu(null); window.location.hash = `/schools/${s.id}` } },
                           { label: 'Edit School', onClick: () => setMenu(null) },
-                          { label: 'Deactivate', onClick: () => setMenu(null) },
+                          {
+                            label: s.isActive === false ? 'Activate' : 'Deactivate',
+                            onClick: () => { setMenu(null); setActionError(''); setConfirm({ school: s, next: s.isActive === false }) },
+                          },
                         ]} />
                       </td>
                     </tr>
@@ -249,6 +259,33 @@ export default function SchoolsPage({ onNavigate }) {
 
       {modal === 'add' && <AddSchoolModal onClose={() => setModal(null)} onSubmit={addSchool} error={formError} busy={busy} />}
       {modal === 'success' && <SchoolSuccessModal school={added} onClose={() => setModal(null)} />}
+      {confirm ? (
+        <ConfirmActionModal
+          title={confirm.next ? 'Activate this school?' : 'Deactivate this school?'}
+          description={
+            confirm.next
+              ? `${confirm.school.name} will be live again and its administrators can publish.`
+              : `${confirm.school.name} will be hidden from students and its administrators will be paused.`
+          }
+          confirmLabel={confirm.next ? 'Activate School' : 'Deactivate School'}
+          tone={confirm.next ? 'primary' : 'warning'}
+          busy={actionBusy}
+          error={actionError}
+          onCancel={() => { setConfirm(null); setActionError('') }}
+          onConfirm={async () => {
+            setActionBusy(true); setActionError('')
+            try {
+              await adminApi.setSchoolStatus(confirm.school.id, confirm.next)
+              setConfirm(null)
+              reloadSchools()
+            } catch (e) {
+              setActionError(e.message || 'That did not work. Try again.')
+            } finally {
+              setActionBusy(false)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

@@ -75,6 +75,9 @@ const CHIPS = [
 export default function UsersPage({ onNavigate }) {
   const deptRows = useDepartments()
   const [menu, setMenu] = useState(null)
+  const [confirm, setConfirm] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [modal, setModal] = useState(null)
   const [navOpen, setNavOpen] = useState(false)
   const [users, setUsers] = useState([])
@@ -212,9 +215,7 @@ export default function UsersPage({ onNavigate }) {
                             { label: 'View Details', icon: <ViewSmIcon />, onClick: () => setMenu(null) },
                             { label: 'Assign Institution', icon: <AssignIcon />, onClick: () => { setMenu(null); setModal('assign') } },
                             { label: 'Suspend account', icon: <OctagonPauseIcon />, onClick: () => { setMenu(null); setModal('suspend') } },
-                            r.isActive
-                              ? { label: 'Deactivate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: false }).then(load) } }
-                              : { label: 'Activate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: true }).then(load) } },
+                            { label: r.isActive ? 'Deactivate account' : 'Activate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); setActionError(''); setConfirm({ user: r, next: !r.isActive }) } },
                           ]}
                         />
                       </td>
@@ -269,6 +270,29 @@ export default function UsersPage({ onNavigate }) {
       {modal === 'assign' && <InstitutionsModal onClose={() => setModal(null)} />}
       {modal === 'suspend' && <SuspendModal onClose={() => setModal(null)} />}
       {modal === 'deactivate' && <DeactivateModal kind="user" onClose={() => setModal(null)} />}
+      {confirm ? (
+        <ConfirmActionModal
+          title={confirm.next ? 'Activate this account?' : 'Deactivate this account?'}
+          description={`${confirm.user.firstName || ''} ${confirm.user.lastName || ''} (${confirm.user.email})`.trim() + (confirm.next ? ' will be able to sign in again.' : ' will lose access immediately.')}
+          confirmLabel={confirm.next ? 'Activate Account' : 'Deactivate Account'}
+          tone={confirm.next ? 'primary' : 'warning'}
+          busy={actionBusy}
+          error={actionError}
+          onCancel={() => { setConfirm(null); setActionError('') }}
+          onConfirm={async () => {
+            setActionBusy(true); setActionError('')
+            try {
+              await usersApi.suspend(confirm.user.id, !confirm.next, 'Changed by Super Admin')
+              setConfirm(null)
+              load()
+            } catch (e) {
+              setActionError(e.message || 'That did not work. Try again.')
+            } finally {
+              setActionBusy(false)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

@@ -4,11 +4,11 @@ import { adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { WarningIcon, TrashIcon, SealCheckIcon, CloseIcon, OctagonPauseLg } from './Icons.jsx'
 
+// CourseRep was retired in the 08/12 API and now returns 400. CollegeAdmin replaced it.
 const ADMIN_ROLES = [
   { value: 'CollegeAdmin', label: 'College Admin' },
   { value: 'FacultyAdmin', label: 'Faculty Admin' },
   { value: 'DepartmentAdmin', label: 'Departmental Admin' },
-  { value: 'CourseRep', label: 'Course Representative' },
 ]
 
 function getAdministratorScope(school) {
@@ -504,6 +504,50 @@ export function InstitutionsModal({ name = 'Dr. B. Akinola', onClose }) {
         </div>
 
         <CompactButtons secondaryLabel="Cancel" primaryLabel="Save association" onSecondary={onClose} onPrimary={onClose} />
+      </div>
+    </ModalShell>
+  )
+}
+
+// Generic confirm dialog used by the activate/deactivate/delete actions.
+// Keeps the reason field when the API needs one, and shows the real error instead of failing silently.
+export function ConfirmActionModal({ title, description, confirmLabel = 'Confirm', tone = 'danger', reason = false, busy = false, error = '', onCancel, onConfirm }) {
+  const [text, setText] = useState('')
+  const tones = {
+    danger: 'bg-[#D92D20] hover:bg-[#B42318]',
+    warning: 'bg-[#D85A30] hover:bg-[#C2410C]',
+    primary: 'bg-[#4F46E5] hover:bg-[#4338CA]',
+  }
+  return (
+    <ModalShell width={520}>
+      <div className="flex flex-col gap-5 p-7">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-xl font-semibold leading-6 text-[#111827]">{title}</h2>
+          {description ? <p className="text-sm leading-[18px] text-[#6B7280]">{description}</p> : null}
+        </div>
+        {reason ? (
+          <Field label="Reason">
+            <textarea
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Why are you doing this?"
+              className="w-full resize-none rounded-lg border border-[#D1D5DB] bg-white p-3 text-sm leading-5 text-[#111827] placeholder:text-[#9CA3AF] outline-none focus:border-[#4F46E5]"
+            />
+          </Field>
+        ) : null}
+        {error ? <p className="rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm leading-5 text-[#D92D20]">{error}</p> : null}
+        <div className="flex items-center justify-end gap-3">
+          <button type="button" onClick={onCancel} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm font-medium text-[#374151] hover:bg-[#F9FAFB]">Cancel</button>
+          <button
+            type="button"
+            disabled={busy || (reason && text.trim().length < 3)}
+            onClick={() => onConfirm(reason ? text.trim() : undefined)}
+            className={`h-10 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${tones[tone]}`}
+          >
+            {busy ? 'Working…' : confirmLabel}
+          </button>
+        </div>
       </div>
     </ModalShell>
   )

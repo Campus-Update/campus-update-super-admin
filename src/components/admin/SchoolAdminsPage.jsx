@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { StatCard, StatusBadge, AvatarChip, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
-import { AdminFormModal, SuccessModal, DeactivateModal } from './modals.jsx'
+import { AdminFormModal, SuccessModal, ConfirmActionModal } from './modals.jsx'
 import { usersApi, adminApi, adminsApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { timeAgo } from '../../lib/format.jsx'
@@ -35,13 +35,21 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const [search, setSearch] = useState('')
   const [noAdminSchools, setNoAdminSchools] = useState(0)
+  const [confirm, setConfirm] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const [flash, setFlash] = useState('')
   const load = () => {
     adminApi.users({ pageSize: 200 }).then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role)))).catch(() => setAdmins([]))
     adminApi.schools({ pageSize: 100 }).then((d) => { const items = d?.items || []; setNoAdminSchools(items.filter((s) => (s.adminCount ?? 0) === 0).length); setSchoolsList(mergeSchools(items, getSavedSchools())); }).catch(() => setSchoolsList(getSavedSchools()))
   }
   useEffect(() => { load() }, [])
 
-  const active = admins.filter((a) => a.isActive).length
+  // The API has two separate switches: isActive (account activated) and isSuspended (blocked by an admin).
+  const isAdminSuspended = (a) => !!a.isSuspended
+  const isAdminActive = (a) => a.isActive !== false && !a.isSuspended
+  const statusOf = (a) => (a.isSuspended ? 'Suspended' : a.isActive === false ? 'Pending' : 'Active')
+  const active = admins.filter(isAdminActive).length
   const institutionOptions = ['All Institutions', ...new Set([
     ...schoolsList.map((school) => school.name),
     ...admins.map((admin) => admin.institutionName),
@@ -50,8 +58,9 @@ export default function SchoolAdminsPage({ onNavigate }) {
     const roleMatches = roleFilter === 'All roles' || (ROLE_LABEL[r.role] || r.role) === roleFilter
     const institutionMatches = institutionFilter === 'All Institutions' || r.institutionName === institutionFilter
     const statusMatches = statusFilter === 'All Statuses'
-      || (statusFilter === 'Active' && r.isActive)
-      || (statusFilter === 'Deactivated' && !r.isActive)
+      || (statusFilter === 'Active' && statusOf(r) === 'Active')
+      || (statusFilter === 'Pending' && statusOf(r) === 'Pending')
+      || (statusFilter === 'Suspended' && statusOf(r) === 'Suspended')
     const haystack = `${r.firstName || ''} ${r.lastName || ''} ${r.email || ''} ${r.institutionName || ''}`.toLowerCase()
     return roleMatches && institutionMatches && statusMatches && (!search.trim() || haystack.includes(search.trim().toLowerCase()))
   })
@@ -64,7 +73,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const stats = [
     { title: 'School administrators', value: pad(admins.length), sub: 'On the platform' },
     { title: 'Active', value: pad(active), sub: 'Can sign in and publish' },
-    { title: 'Deactivated', value: pad(admins.length - active), sub: 'Cannot sign in' },
+    { title: 'Suspended', value: pad(admins.filter(isAdminSuspended).length), sub: 'Cannot sign in' },
     { title: 'Schools without an admin', value: pad(noAdminSchools), sub: 'Live or onboarding' },
   ]
 
@@ -137,18 +146,22 @@ export default function SchoolAdminsPage({ onNavigate }) {
               </div>
               <div className="flex flex-wrap items-center gap-4">
                 <FilterSelect value={institutionFilter} onChange={setInstitutionFilter} options={institutionOptions} />
-                <FilterSelect value={statusFilter} onChange={setStatusFilter} options={['All Statuses', 'Active', 'Deactivated']} />
+                <FilterSelect value={statusFilter} onChange={setStatusFilter} options={['All Statuses', 'Active', 'Pending', 'Suspended']} />
                 <button type="button" onClick={clearFilters} className="text-sm font-medium leading-[15.2px] text-[#4F46E5]">
                   Clear filters
                 </button>
               </div>
             </div>
 
+            {flash ? (
+              <div className="mx-4 mt-4 rounded-lg bg-[#ECFDF3] px-4 py-2.5 text-sm leading-5 text-[#027A48]">{flash}</div>
+            ) : null}
+
             <div className="flex flex-wrap gap-3 px-4 pt-6">
               {[
                 { label: 'Total:', value: admins.length, filter: 'All Statuses' },
                 { label: 'Active', value: active, filter: 'Active', dot: '#109E75' },
-                { label: 'Deactivated', value: admins.length - active, filter: 'Deactivated', dot: '#D85A30' },
+                { label: 'Suspended', value: admins.filter(isAdminSuspended).length, filter: 'Suspended', dot: '#D85A30' },
               ].map((chip) => (
                 <button
                   key={chip.label}
@@ -197,7 +210,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
                         <span className="block truncate" title="Full publishing rights, institution-wide">Full publishing rights, institution-wide</span>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        <StatusBadge label={r.isActive ? 'Active' : 'Deactivated'} />
+                        <StatusBadge label={statusOf(r)} />
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
                       <td className="whitespace-nowrap px-4 py-2.5">
@@ -207,8 +220,11 @@ export default function SchoolAdminsPage({ onNavigate }) {
                           items={[
                             { label: 'View Details', icon: <ViewSmIcon />, onClick: () => setMenu(null) },
                             { label: 'Edit School', icon: <EditSmIcon />, onClick: () => { setMenu(null); setModal('edit') } },
-                            { label: 'Activate', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: true }).then(load) } },
-                            { label: 'Deactivate', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: false }).then(load) } },
+                            {
+                              label: isAdminSuspended(r) ? 'Reactivate' : 'Deactivate',
+                              icon: <PowerOffIcon />,
+                              onClick: () => { setMenu(null); setActionError(''); setConfirm({ admin: r, next: isAdminSuspended(r) }) },
+                            },
                           ]}
                         />
                       </td>
@@ -257,7 +273,35 @@ export default function SchoolAdminsPage({ onNavigate }) {
         scope={adminResult?.scope}
       />}
       {modal === 'edit' && <AdminFormModal mode="edit" onClose={() => setModal(null)} />}
-      {modal === 'deactivate' && <DeactivateModal kind="admin" onClose={() => setModal(null)} />}
+      {confirm ? (
+        <ConfirmActionModal
+          title={confirm.next ? 'Activate this administrator?' : 'Deactivate this administrator?'}
+          description={
+            confirm.next
+              ? `${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''} will be able to sign in and publish again.`.trim()
+              : `${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''} will lose access immediately. Their content is kept.`.trim()
+          }
+          confirmLabel={confirm.next ? 'Activate Administrator' : 'Deactivate Administrator'}
+          tone={confirm.next ? 'primary' : 'warning'}
+          reason={!confirm.next}
+          busy={actionBusy}
+          error={actionError}
+          onCancel={() => { setConfirm(null); setActionError('') }}
+          onConfirm={async (reason) => {
+            setActionBusy(true); setActionError('')
+            try {
+              await usersApi.suspend(confirm.admin.id, !confirm.next, confirm.next ? 'Reactivated by Super Admin' : reason)
+              setFlash(confirm.next ? 'Administrator activated.' : 'Administrator deactivated.')
+              setConfirm(null)
+              load()
+            } catch (e) {
+              setActionError(e.message || 'That did not work. Try again.')
+            } finally {
+              setActionBusy(false)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

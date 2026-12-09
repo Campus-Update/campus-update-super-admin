@@ -124,6 +124,8 @@ export const schoolsApi = {
 export const usersApi = {
   createAdmin: (b) => api('/api/v1/admin/administrators', { method: 'POST', body: b }),
   patch: (id, b) => api(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: b }),
+  // The real activate/deactivate switch for institution administrators (200 for SuperAdmin).
+  suspend: (id, isSuspended, reason) => api(`/api/v1/admin/users/${id}/suspension`, { method: 'PATCH', body: { isSuspended, reason } }),
 }
 
 export const adminApi = {
@@ -147,6 +149,12 @@ export const adminApi = {
   updateSchoolStructureItem: (institutionId, kind, id, body) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}/${id}`, { method: 'PUT', body }),
   audit: (params) => qsApi('/api/v1/admin/audit', params),
   schools: (params) => qsApi('/api/v1/admin/schools', params),
+  setSchoolStatus: (id, isActive) => api(`/api/v1/admin/schools/${id}/status`, { method: 'PATCH', body: { isActive } }),
+  updateSchool: (id, body) => api(`/api/v1/admin/schools/${id}`, { method: 'PATCH', body }),
+  deleteSchool: (id) => api(`/api/v1/admin/schools/${id}`, { method: 'DELETE' }),
+  administrators: (params) => qsApi('/api/v1/admin/administrators', params),
+  updateAdministrator: (id, body) => api(`/api/v1/admin/administrators/${id}`, { method: 'PATCH', body }),
+  inviteAdministrator: (body) => api('/api/v1/admin/administrators/invite', { method: 'POST', body }),
   users: (params) => qsApi('/api/v1/admin/users', params),
 }
 

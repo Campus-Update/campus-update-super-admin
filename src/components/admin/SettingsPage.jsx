@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import PasswordInput from './PasswordInput.jsx'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { adminApi, authApi, getProfile, setProfile } from '../../lib/api.js'
@@ -343,14 +344,11 @@ function SecurityTab() {
       </div>
 
       <Field label="Current Password">
-        <span className="relative block">
-          <input type="password" className={`${inputCls} pr-10`} value={cur} onChange={(e) => setCur(e.target.value)} />
-          <svg viewBox="0 0 16 16" className="absolute right-3 top-3.5 h-4 w-4" stroke="#9CA3AF" strokeWidth="1.3" fill="none" strokeLinejoin="round"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Zm6.5 2A2 2 0 1 0 8 6a2 2 0 0 0 0 4Z" /></svg>
-        </span>
+        <PasswordInput inputClass={inputCls} value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
       </Field>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <Field label="New Password"><input type="password" className={inputCls} placeholder="Enter new password" value={nw} onChange={(e) => setNw(e.target.value)} /></Field>
-        <Field label="Confirm New Password"><input type="password" className={inputCls} placeholder="Confirm new password" value={cf} onChange={(e) => setCf(e.target.value)} /></Field>
+        <Field label="New Password"><PasswordInput inputClass={inputCls} placeholder="Enter new password" value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="Confirm New Password"><PasswordInput inputClass={inputCls} placeholder="Confirm new password" value={cf} onChange={(e) => setCf(e.target.value)} autoComplete="new-password" /></Field>
       </div>
       <p className="text-[13px] leading-4 text-[#9CA3AF]">Must be at least 8 characters with one uppercase, one number, and one special character.</p>
       {msg && <p className={`rounded-lg px-4 py-3 text-sm leading-5 ${msg.kind === 'ok' ? 'bg-[#E6F6F0] text-[#0F7B5F]' : 'bg-[#FEE4E2] text-[#D92D20]'}`}>{msg.text}</p>}
