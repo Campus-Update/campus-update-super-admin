@@ -84,7 +84,7 @@ export default function ExternalEventsPage({ onNavigate }) {
             )}
 
             <div className="overflow-x-auto pt-2">
-              <table className="w-full min-w-[1000px] table-fixed border-collapse">
+              <table className="w-full min-w-[1000px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[28%]">CONTENT</TH>
@@ -107,17 +107,17 @@ export default function ExternalEventsPage({ onNavigate }) {
                   ) : (
                     rows.map((r, i) => (
                       <tr key={r.id} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                        <td className="px-4 py-2.5">
+                        <td className="px-4 py-2.5" data-label="CONTENT">
                           <div className="flex flex-col gap-1">
                             <span className="truncate text-[15px] font-semibold leading-4 text-[#344054]">{r.title}</span>
                             <span className="truncate text-[13px] leading-[14px] text-[#6B7280]">{r.body}</span>
                           </div>
                         </td>
-                        <td className="px-4 py-2.5"><UrgencyPill urgency={r.urgency} type={r.type} /></td>
-                        <td className="px-4 py-2.5"><SourcePill name={r.sourceName} /></td>
-                        <td className="px-4 py-2.5"><StatusCell status={r.status} /></td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]">{timeAgo(r.publishedAt) || '—'}</td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-4 py-2.5" data-label="URGENCY"><UrgencyPill urgency={r.urgency} type={r.type} /></td>
+                        <td className="px-4 py-2.5" data-label="SOURCE"><SourcePill name={r.sourceName} /></td>
+                        <td className="px-4 py-2.5" data-label="STATUS"><StatusCell status={r.status} /></td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]" data-label="PUBLISHED">{timeAgo(r.publishedAt) || '—'}</td>
+                        <td className="px-4 py-2.5" data-label="ACTION">
                           <DotsMenu
                             open={menu === i}
                             onToggle={() => setMenu(menu === i ? null : i)}

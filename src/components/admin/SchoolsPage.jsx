@@ -181,7 +181,7 @@ export default function SchoolsPage({ onNavigate }) {
             </div>
 
             <div className="overflow-x-auto px-4 pt-6">
-              <table className="w-full min-w-[900px] table-fixed border-collapse">
+              <table className="w-full min-w-[900px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH className="w-[30%]" onSort={() => sortBy('name')}>INSTITUTION</TH>
@@ -196,7 +196,7 @@ export default function SchoolsPage({ onNavigate }) {
                 <tbody>
                   {shown.map((s, i) => (
                     <tr key={s.id} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="INSTITUTION">
                         <div className="flex items-center gap-4">
                           <AvatarChip name={s.initials} />
                           <div className="flex flex-col gap-1">
@@ -207,12 +207,12 @@ export default function SchoolsPage({ onNavigate }) {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5"><StatusPill label={s.status} /></td>
-                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]">{fmt(s.students)}</td>
-                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]">{fmt(s.staff)}</td>
-                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]">{s.admins}</td>
-                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{s.content}</td>
-                      <td className="px-4 py-2.5">
+                      <td className="px-4 py-2.5" data-label="STATUS"><StatusPill label={s.status} /></td>
+                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]" data-label="STUDENTS">{fmt(s.students)}</td>
+                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]" data-label="STAFFS">{fmt(s.staff)}</td>
+                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#344054]" data-label="ADMINS">{s.admins}</td>
+                      <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="LIVE CONTENTS">{s.content}</td>
+                      <td className="px-4 py-2.5" data-label="ACTION">
                         <DotsMenu open={menu === s.id} onToggle={() => setMenu(menu === s.id ? null : s.id)} items={[
                           { label: 'View Details', onClick: () => { setMenu(null); window.location.hash = `/schools/${s.id}` } },
                           { label: 'Edit School', onClick: () => setMenu(null) },

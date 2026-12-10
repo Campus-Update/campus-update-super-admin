@@ -271,7 +271,7 @@ export function AdminFormModal({ mode = 'add', onClose, onSubmit, error = '', bu
               disabled={busy || !email || !selectedRole || !institutionId || !!institutionError || !!scopeError || !scopeSummary}
               className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold leading-5 text-white hover:bg-[#4338CA] disabled:opacity-60"
             >
-              {busy ? 'Sending…' : 'Assign Role'}
+              {busy ? 'Sending…' : 'Send Invite'}
             </button>
           </div>
         </form>

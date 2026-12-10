@@ -174,7 +174,7 @@ export default function UsersPage({ onNavigate }) {
 
             {/* Table */}
             <div className="overflow-x-auto px-4 pt-6">
-              <table className="w-full min-w-[960px] table-fixed border-collapse">
+              <table className="w-full min-w-[960px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[22%]">USER</TH>
@@ -190,7 +190,7 @@ export default function UsersPage({ onNavigate }) {
                 <tbody>
                   {visibleUsers.map((r, i) => (
                     <tr key={r.id || i} className="h-[58px] bg-white">
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="USER">
                         <div className="flex items-center gap-4">
                           <AvatarChip name={`${(r.firstName || '?')[0]}${(r.lastName || '')[0] || ''}`.toUpperCase()} />
                           <div className="flex flex-col gap-1">
@@ -199,15 +199,15 @@ export default function UsersPage({ onNavigate }) {
                           </div>
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{ROLE_LABEL[r.role] || r.role}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.institutionName || '—'}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">—</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">—</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="TYPE">{ROLE_LABEL[r.role] || r.role}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS">{r.institutionName || '—'}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT">—</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL">—</td>
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="STATUS">
                         <StatusBadge label={isSuspended(r) ? 'Suspended' : r.isActive ? 'Active' : 'Deactivated'} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LAST ACTIVE">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="ACTION">
                         <DotsMenu
                           open={menu === i}
                           onToggle={() => setMenu(menu === i ? null : i)}
@@ -242,7 +242,7 @@ export default function UsersPage({ onNavigate }) {
               </button>
             </div>
             <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] table-fixed border-collapse">
+            <table className="w-full min-w-[640px] table-fixed border-collapse" data-cards="true">
               <thead>
                 <tr className="h-10">
                   <TH sort>DEPARTMENT</TH>
@@ -254,10 +254,10 @@ export default function UsersPage({ onNavigate }) {
               <tbody>
                 {deptRows.map((d, i) => (
                   <tr key={d.name} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                    <td className="px-4 py-2.5 text-sm font-medium leading-[15.2px] text-[#344054]">{d.name}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.registered}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.total}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.rate}</td>
+                    <td className="px-4 py-2.5 text-sm font-medium leading-[15.2px] text-[#344054]" data-label="DEPARTMENT">{d.name}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="REGISTERED">{d.registered}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="ESTIMATED ROLL">{d.total}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="COVERAGE">{d.rate}</td>
                   </tr>
                 ))}
               </tbody>

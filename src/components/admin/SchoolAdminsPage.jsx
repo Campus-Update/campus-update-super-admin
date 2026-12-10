@@ -178,7 +178,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
 
             {/* Table */}
             <div className="overflow-x-auto px-4 pt-6">
-              <table className="w-full min-w-[1000px] table-fixed border-collapse">
+              <table className="w-full min-w-[1000px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[22%]">ADMINISTRATOR</TH>
@@ -193,7 +193,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
                 <tbody>
                   {visible.map((r, i) => (
                     <tr key={r.id || i} className="h-[58px] bg-white">
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="ADMINISTRATOR">
                         <div className="flex items-center gap-4">
                           <AvatarChip name={`${(r.firstName || '?')[0]}${(r.lastName || '')[0] || ''}`.toUpperCase()} />
                           <div className="flex flex-col gap-1">
@@ -202,18 +202,18 @@ export default function SchoolAdminsPage({ onNavigate }) {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{ROLE_LABEL[r.role] || r.role}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="ROLE">{ROLE_LABEL[r.role] || r.role}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS">
                         <span className="block truncate" title={r.institutionName || '—'}>{r.institutionName || '—'}</span>
                       </td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="SCOPE">
                         <span className="block truncate" title="Full publishing rights, institution-wide">Full publishing rights, institution-wide</span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="STATUS">
                         <StatusBadge label={statusOf(r)} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LAST ACTIVE">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="ACTION">
                         <DotsMenu
                           open={menu === i}
                           onToggle={() => setMenu(menu === i ? null : i)}
@@ -256,7 +256,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
               {leadErr && <p className="text-xs text-red-600">{leadErr}</p>}
               <div className="flex justify-end gap-2">
                 <button type="button" className="h-9 rounded-lg border border-[#D1D5DC] px-3 text-sm" onClick={() => setLeadOpen(false)}>Cancel</button>
-                <button type="submit" className="h-9 rounded-lg bg-[#4F46E5] px-3 text-sm font-semibold text-white" disabled={leadBusy}>{leadBusy ? 'Creating…' : 'Create lead'}</button>
+                <button type="submit" className="h-9 rounded-lg bg-[#4F46E5] px-3 text-sm font-semibold text-white" disabled={leadBusy}>{leadBusy ? 'Sending…' : 'Send invite'}</button>
               </div>
             </div>
           </form>

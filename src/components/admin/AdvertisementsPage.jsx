@@ -338,7 +338,7 @@ export default function AdvertisementsPage({ onNavigate, adId }) {
               </div>
               <div className="overflow-hidden rounded-lg border border-[#DBDBDB] bg-white">
                 <div className="overflow-x-auto px-4 pt-3">
-                  <table className="w-full min-w-[950px] table-fixed border-collapse">
+                  <table className="w-full min-w-[950px] table-fixed border-collapse" data-cards="true">
                     <thead><tr className="h-9">
                       <TH className="w-[23%]">Placement</TH><TH className="w-[12%]">Category</TH><TH className="w-[16%]">Advertiser</TH><TH className="w-[20%]">Runs</TH><TH className="w-[13%]">Status</TH><TH className="w-[10%]">Impressions</TH><TH className="w-[6%]">Action</TH>
                     </tr></thead>
@@ -347,13 +347,13 @@ export default function AdvertisementsPage({ onNavigate, adId }) {
                         : visible.length === 0 ? <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-[#6B7280]">No advertisements found.</td></tr>
                           : visible.map((item, index) => (
                             <tr key={item.id} className={`h-[58px] border-t border-[#F3F4F6] ${index % 2 ? 'bg-[#FAFAFA]' : 'bg-white'}`}>
-                              <td className="px-3 py-2"><button type="button" onClick={() => { window.location.hash = `/ads/${item.id}` }} className="block truncate text-left text-xs font-semibold text-[#344054] hover:text-[#4F46E5]">{item.title}</button><span className="text-[10px] text-[#6B7280]">{item.institutionName || item.schoolName || 'Campus Update'} · submitted {timeAgo(item.createdAt || item.submittedAt) || 'recently'}</span></td>
-                              <td className="px-3 text-xs text-[#4B5563]"><span className="rounded-full border border-[#E5E7EB] px-2 py-1">{item.category || '—'}</span></td>
-                              <td className="truncate px-3 text-xs text-[#6B7280]">{item.sourceName || item.advertiser || '—'}</td>
-                              <td className="px-3 text-xs text-[#6B7280]">{dateValue(item.startsAt || item.startDate)} → {dateValue(item.endsAt || item.endDate)}</td>
-                              <td className="px-3"><AdStatus status={item.status} /></td>
-                              <td className="px-3 text-xs text-[#6B7280]">{fieldValue(item, 'impressions', 'impressionCount')}</td>
-                              <td className="relative px-3 text-right">
+                              <td className="px-3 py-2" data-label="PLACEMENT"><button type="button" onClick={() => { window.location.hash = `/ads/${item.id}` }} className="block truncate text-left text-xs font-semibold text-[#344054] hover:text-[#4F46E5]">{item.title}</button><span className="text-[10px] text-[#6B7280]">{item.institutionName || item.schoolName || 'Campus Update'} · submitted {timeAgo(item.createdAt || item.submittedAt) || 'recently'}</span></td>
+                              <td className="px-3 text-xs text-[#4B5563]" data-label="CATEGORY"><span className="rounded-full border border-[#E5E7EB] px-2 py-1">{item.category || '—'}</span></td>
+                              <td className="truncate px-3 text-xs text-[#6B7280]" data-label="ADVERTISER">{item.sourceName || item.advertiser || '—'}</td>
+                              <td className="px-3 text-xs text-[#6B7280]" data-label="RUNS">{dateValue(item.startsAt || item.startDate)} → {dateValue(item.endsAt || item.endDate)}</td>
+                              <td className="px-3" data-label="STATUS"><AdStatus status={item.status} /></td>
+                              <td className="px-3 text-xs text-[#6B7280]" data-label="IMPRESSIONS">{fieldValue(item, 'impressions', 'impressionCount')}</td>
+                              <td className="relative px-3 text-right" data-label="ACTION">
                                 <button type="button" aria-label={`Actions for ${item.title}`} onClick={() => setMenu(menu === item.id ? null : item.id)} className="h-8 w-8 rounded text-lg text-[#6B7280] hover:bg-[#F3F4F6]">···</button>
                                 {menu === item.id && <div className="absolute right-3 top-10 z-30 w-48 rounded-lg border border-[#E5E7EB] bg-white p-1 text-left shadow-lg">{statusActionItems(item).map((actionItem) => <button key={actionItem.label} type="button" onClick={() => { setMenu(null); actionItem.onClick() }} className={`block w-full rounded px-3 py-2 text-xs hover:bg-[#F9FAFB] ${actionItem.danger ? 'text-[#D92D20]' : 'text-[#344054]'}`}>{actionItem.label}</button>)}</div>}
                               </td>

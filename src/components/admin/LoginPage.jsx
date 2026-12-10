@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import PasswordInput from './PasswordInput.jsx'
-import { authApi, setAuth, setProfile } from '../../lib/api.js'
+import { authApi, setAuth, setProfile, clearAuth } from '../../lib/api.js'
 
 
 function ForgotBlock({ onBack }) {
@@ -42,10 +42,20 @@ export default function LoginPage({ onLoggedIn }) {
     try {
       const auth = await authApi.login(email.trim(), password)
       setAuth(auth)
+      let me = null
       try {
-        setProfile(await authApi.profile())
+        me = await authApi.profile()
+        setProfile(me)
       } catch {
         setProfile(null)
+      }
+      // This site is the platform console. Institution admins belong on the school admin site.
+      const superRoles = ['SuperAdmin', 'superadmin']
+      if (me && me.role && !superRoles.includes(me.role)) {
+        clearAuth()
+        setProfile(null)
+        setError('This is the platform console. Institution administrators sign in on the school admin site: cuschooladmin.divacatech.com')
+        return
       }
       onLoggedIn()
     } catch (err) {

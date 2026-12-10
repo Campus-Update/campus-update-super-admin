@@ -53,7 +53,7 @@ function CalendarApprovals() {
       </div>
       {msg && <p role="status" className="mx-4 mb-3 rounded-lg bg-[#F9FAFB] px-3 py-2 text-xs text-[#6B7280]">{msg}</p>}
       <div className="overflow-x-auto px-4">
-        <table className="w-full min-w-[700px] table-fixed border-collapse">
+        <table className="w-full min-w-[700px] table-fixed border-collapse" data-cards="true">
           <thead>
             <tr className="h-10">
               <TH sort className="w-[36%]">CALENDAR</TH>
@@ -70,11 +70,11 @@ function CalendarApprovals() {
               <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-[#6B7280]">No pending calendars for this institution.</td></tr>
             ) : rows.map((c, i) => (
               <tr key={c.id} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                <td className="px-4 py-2.5 text-sm font-medium text-[#344054]">{c.title}</td>
-                <td className="px-4 py-2.5 text-[13px] text-[#6B7280]">{c.academicSession}</td>
-                <td className="px-4 py-2.5"><StatusCell status={c.status} /></td>
-                <td className="px-4 py-2.5 text-[13px] text-[#6B7280]">{timeAgo(c.submittedAt || c.createdAt || c.publishedAt) || '—'}</td>
-                <td className="px-4 py-2.5">
+                <td className="px-4 py-2.5 text-sm font-medium text-[#344054]" data-label="CALENDAR">{c.title}</td>
+                <td className="px-4 py-2.5 text-[13px] text-[#6B7280]" data-label="ACADEMIC SESSION">{c.academicSession}</td>
+                <td className="px-4 py-2.5" data-label="STATUS"><StatusCell status={c.status} /></td>
+                <td className="px-4 py-2.5 text-[13px] text-[#6B7280]" data-label="SUBMITTED">{timeAgo(c.submittedAt || c.createdAt || c.publishedAt) || '—'}</td>
+                <td className="px-4 py-2.5" data-label="ACTION">
                   <div className="flex gap-2">
                     <button type="button" className="h-8 rounded-lg bg-[#4F46E5] px-3 text-xs font-semibold text-white" onClick={() => decide(c.id, true)}>Approve</button>
                     <button type="button" className="h-8 rounded-lg border border-[#D1D5DC] px-3 text-xs" onClick={() => { setRejectFor(rejectFor === c.id ? null : c.id); setReason(''); }}>Reject</button>
@@ -250,7 +250,10 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
             ))}
           </div>
 
-          {analyticsError && <p className="rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">Could not load view totals: {analyticsError}</p>}
+          {/* A role without analytics access is normal, not an error worth shouting about. */}
+          {analyticsError && !/40[13]/.test(analyticsError) && !/failed \(40[13]\)/i.test(analyticsError) && (
+            <p className="rounded-lg bg-[#FEF0C7] px-4 py-3 text-sm text-[#B54708]">View totals are unavailable right now.</p>
+          )}
 
           <div className="flex flex-wrap gap-3">
             {TABS.map((t) => (
@@ -311,7 +314,7 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
               </div>
 
               <div className="overflow-x-auto px-4 pt-6">
-                <table className="w-full min-w-[1000px] table-fixed border-collapse">
+                <table className="w-full min-w-[1000px] table-fixed border-collapse" data-cards="true">
                   <thead>
                     <tr className="h-10">
                       <TH sort className="w-[24%]">CONTENT</TH>
@@ -336,19 +339,19 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
                     ) : (
                       shown.map((r, i) => (
                         <tr key={r.id} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-2.5" data-label="CONTENT">
                             <div className="flex flex-col gap-1">
                               <span className="truncate text-[15px] font-semibold leading-4 text-[#344054]">{r.title}</span>
                               <span className="truncate text-[13px] leading-[14px] text-[#6B7280]">{r.sourceName || 'Official School'} · {timeAgo(r.publishedAt) || '—'}</span>
                             </div>
                           </td>
-                          <td className="px-4 py-2.5"><UrgencyPill urgency={r.urgency} type={r.type} /></td>
-                          <td className="px-4 py-2.5"><SourcePill name={r.sourceName} /></td>
-                          <td className="truncate px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]">{r.institutionName || r.schoolName || '—'}</td>
-                          <td className="truncate px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]">{r.audience || r.sourceType || '—'}</td>
-                          <td className="px-4 py-2.5"><StatusCell status={r.status} /></td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]">{r.reach ?? '—'} · {r.openRate == null ? '—' : `${r.openRate}%`}</td>
-                          <td className="px-4 py-2.5">
+                          <td className="px-4 py-2.5" data-label="TYPE"><UrgencyPill urgency={r.urgency} type={r.type} /></td>
+                          <td className="px-4 py-2.5" data-label="SOURCE"><SourcePill name={r.sourceName} /></td>
+                          <td className="truncate px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]" data-label="INSTITUTION">{r.institutionName || r.schoolName || '—'}</td>
+                          <td className="truncate px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]" data-label="AUDIENCE">{r.audience || r.sourceType || '—'}</td>
+                          <td className="px-4 py-2.5" data-label="STATUS"><StatusCell status={r.status} /></td>
+                          <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#6B7280]" data-label="REACH · OPENED">{r.reach ?? '—'} · {r.openRate == null ? '—' : `${r.openRate}%`}</td>
+                          <td className="px-4 py-2.5" data-label="ACTION">
                             <DotsMenu
                               open={menu === i}
                               onToggle={() => setMenu(menu === i ? null : i)}

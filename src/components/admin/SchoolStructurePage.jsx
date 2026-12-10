@@ -75,7 +75,7 @@ function Switch({ checked, onChange, label, disabled }) {
       disabled={disabled}
       className={`relative h-5 w-10 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${checked ? 'bg-[#4F46E5]' : 'bg-[#D1D5DB]'}`}
     >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+      <span className={`pointer-events-none absolute left-0 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
   )
 }
@@ -84,7 +84,8 @@ function Switch({ checked, onChange, label, disabled }) {
 // Prefer the API acronym; otherwise derive initials from the name ("Osun State University" → OSU).
 function shortName(school) {
   if (school.acronym) return school.acronym;
-  if (school.code) return school.code;
+  // A uuid-ish code is noise; show initials instead.
+  if (school.code && String(school.code).length <= 12 && !/^[0-9a-f-]{8,}$/i.test(school.code)) return school.code;
   const skip = new Set(['of', 'the', 'and', 'for', 'state']);
   const initials = String(school.name || '')
     .split(/\s+/)
@@ -337,7 +338,7 @@ export default function SchoolStructurePage({ onNavigate }) {
               </div>
               {error && <p role="alert" className="mb-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
               <div className="overflow-x-auto rounded-lg border border-[#E5E7EB]">
-                <table className="w-full min-w-[680px] border-collapse">
+                <table className="w-full min-w-[680px] border-collapse" data-cards="true">
                   <thead>
                     <tr className="h-10 bg-[#F9FAFB]">
                       <th className="px-3 text-left text-[11px] font-semibold uppercase tracking-wide text-[#6B7280]">School name</th>
@@ -352,17 +353,17 @@ export default function SchoolStructurePage({ onNavigate }) {
                       const status = school.isActive === false || school.status === 'Deactivated' ? 'Inactive' : 'Active'
                       return (
                         <tr key={school.id} className="h-[54px] border-t border-[#E5E7EB] text-sm text-[#344054]">
-                          <td className="px-3 font-semibold text-[#111827]">
+                          <td className="px-3 font-semibold text-[#111827]" data-label="SCHOOL NAME">
                             <button type="button" onClick={() => setInstitutionId(String(school.id))} className="text-left hover:text-[#4F46E5]">{school.name}</button>
                           </td>
-                          <td className="px-3">{shortName(school)}</td>
-                          <td className="px-3">{school.colleges?.length || 0}</td>
-                          <td className="px-3">
+                          <td className="px-3" data-label="CODE / ID">{shortName(school)}</td>
+                          <td className="px-3" data-label="TOTAL COLLEGES">{school.colleges?.length || 0}</td>
+                          <td className="px-3" data-label="STATUS">
                             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${status === 'Active' ? 'bg-[#E8F6F2] text-[#027A63]' : 'bg-[#F2F4F7] text-[#667085]'}`}>
                               <span className="h-1.5 w-1.5 rounded-full bg-current" />{status}
                             </span>
                           </td>
-                          <td className="px-3">
+                          <td className="px-3" data-label="ACTION">
                             <button type="button" onClick={() => setInstitutionId(String(school.id))} className="font-medium text-[#4F46E5] hover:underline">View</button>
                           </td>
                         </tr>
@@ -423,7 +424,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                           <span className="mr-2">⌄</span>{faculty.name}
                         </div>
                         <div className="overflow-x-auto">
-                          <table className="w-full min-w-[400px] table-fixed border-collapse">
+                          <table className="w-full min-w-[400px] table-fixed border-collapse" data-cards="true">
                             <thead>
                               <tr className="h-8 border-b border-[#E5E7EB] bg-[#F9FAFB]">
                                 <th className="w-[38%] px-3 text-left text-[10px] font-semibold uppercase text-[#6B7280]">Faculty</th>
@@ -437,12 +438,12 @@ export default function SchoolStructurePage({ onNavigate }) {
                                 const menuId = `${faculty.id}:${department.id}`
                                 return (
                                   <tr key={department.id} className="h-10 border-b border-[#F3F4F6] last:border-0">
-                                    <td className="overflow-hidden px-3 text-[11px] font-medium text-[#1F2937]">
+                                    <td className="overflow-hidden px-3 text-[11px] font-medium text-[#1F2937]" data-label="FACULTY">
                                       <span className="block truncate">{faculty.name}</span>
                                     </td>
-                                    <td className="overflow-hidden px-3 text-[11px] text-[#344054]"><span className="block truncate">{department.name}</span></td>
-                                    <td className="px-3"><ActivePill active={department.active} /></td>
-                                    <td className="relative px-3">
+                                    <td className="overflow-hidden px-3 text-[11px] text-[#344054]" data-label="DEPARTMENT"><span className="block truncate">{department.name}</span></td>
+                                    <td className="px-3" data-label="STATUS"><ActivePill active={department.active} /></td>
+                                    <td className="relative px-3" data-label="ACTION">
                                       <button type="button" aria-label={`Actions for ${department.name}`} onClick={() => setMenu(menu === menuId ? null : menuId)} className="text-sm font-bold tracking-[2px] text-[#6B7280]">···</button>
                                       {menu === menuId && (
                                         <div className="absolute right-2 top-8 z-20 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
