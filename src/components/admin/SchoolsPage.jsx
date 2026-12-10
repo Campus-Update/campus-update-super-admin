@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { StatCard, AvatarChip, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
-import { AddSchoolModal, SchoolSuccessModal } from './schoolsModals.jsx'
+import { AddSchoolModal, EditSchoolModal, SchoolSuccessModal } from './schoolsModals.jsx'
 import { ConfirmActionModal } from './modals.jsx'
 import { schoolsApi, adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools, saveSchool } from '../../lib/schoolStorage.js'
@@ -22,7 +22,7 @@ const fmt = (n) => (n == null ? '--' : n.toLocaleString('en-US'))
 export const mapSchool = (s) => ({
   ...s,
   id: s.id,
-  initials: s.acronym || s.shortName || s.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase(),
+  initials: (s.acronym || s.shortName || s.name.split(' ').map((w) => w[0]).join('')).slice(0, 2).toUpperCase(),
   name: s.name,
   loc: s.state ? `${s.state}, Nigeria` : '—',
   status: s.status || (s.isActive ? 'Live' : 'Paused'),
@@ -70,6 +70,35 @@ export default function SchoolsPage({ onNavigate }) {
   const [confirm, setConfirm] = useState(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [editError, setEditError] = useState('')
+  const saveSchoolEdits = async (patch) => {
+    if (!editing) return
+    setBusyEdit(true)
+    setEditError('')
+    try {
+      await adminApi.updateSchool(editing.id, {
+        name: patch.name,
+        slug: editing.slug || patch.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        state: patch.state,
+        acronym: patch.acronym,
+        schoolType: patch.schoolType,
+        location: patch.location,
+        contactEmail: patch.contactEmail,
+        contactPhone: patch.contactPhone,
+        rolloutScope: editing.rolloutScope || '',
+        notes: patch.notes,
+        isActive: editing.isActive !== false,
+      })
+      setEditing(null)
+      reloadSchools()
+    } catch (e) {
+      setEditError(e.message)
+    } finally {
+      setBusyEdit(false)
+    }
+  }
+  const [busyEdit, setBusyEdit] = useState(false)
   const reloadSchools = () => adminApi.schools({ pageSize: 100 }).then((d) => {
     setSchools(mergeSchools((d?.items || []).map(mapSchool), getSavedSchools()))
   }).catch(() => {})
@@ -215,7 +244,7 @@ export default function SchoolsPage({ onNavigate }) {
                       <td className="px-4 py-2.5" data-label="ACTION">
                         <DotsMenu open={menu === s.id} onToggle={() => setMenu(menu === s.id ? null : s.id)} items={[
                           { label: 'View Details', onClick: () => { setMenu(null); window.location.hash = `/schools/${s.id}` } },
-                          { label: 'Edit School', onClick: () => setMenu(null) },
+                          { label: 'Edit School', onClick: () => { setMenu(null); setEditError(''); setEditing(s) } },
                           {
                             label: s.isActive === false ? 'Activate' : 'Deactivate',
                             onClick: () => { setMenu(null); setActionError(''); setConfirm({ school: s, next: s.isActive === false }) },
@@ -286,6 +315,15 @@ export default function SchoolsPage({ onNavigate }) {
           }}
         />
       ) : null}
+      {editing && (
+        <EditSchoolModal
+          school={editing}
+          busy={busyEdit}
+          error={editError}
+          onClose={() => setEditing(null)}
+          onSubmit={saveSchoolEdits}
+        />
+      )}
     </div>
   )
 }

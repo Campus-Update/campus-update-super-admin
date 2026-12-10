@@ -109,6 +109,7 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [facultyName, setFacultyName] = useState('')
   const [levelName, setLevelName] = useState('')
   const [levelProgrammeId, setLevelProgrammeId] = useState('')
+  const [programmeName, setProgrammeName] = useState('')
   const [menu, setMenu] = useState(null)
   const [error, setError] = useState('')
 
@@ -215,7 +216,13 @@ export default function SchoolStructurePage({ onNavigate }) {
         ? collegeName.trim()
         : modal?.type === 'faculty'
           ? facultyName.trim()
-          : departmentName.trim()
+          : modal?.type === 'programme'
+            ? programmeName.trim()
+            : departmentName.trim()
+    if (modal?.type === 'level' && !levelProgrammeId) {
+      setError('Add a programme to a department first — academic levels sit under a programme.')
+      return
+    }
     if (!value || !institutionId) return
     setSaving(true)
     setError('')
@@ -243,6 +250,30 @@ export default function SchoolStructurePage({ onNavigate }) {
         setStructure((current) => ({
           ...current,
           faculties: [...current.faculties, { ...created, collegeId: modal.collegeId, active: created.isActive !== false, departments: created.departments || [] }],
+        }))
+      } else if (modal.type === 'programme') {
+        const created = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
+          name: value,
+          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          parentId: modal.departmentId,
+          sortOrder: 0,
+          isActive: true,
+        })
+        setStructure((current) => ({
+          ...current,
+          programmes: [...current.programmes, {
+            ...created,
+            departmentId: modal.departmentId,
+            facultyId: modal.facultyId,
+            levels: created.levels || [],
+          }],
+          faculties: current.faculties.map((faculty) => faculty.id !== modal.facultyId ? faculty : ({
+            ...faculty,
+            departments: faculty.departments.map((department) => department.id !== modal.departmentId ? department : ({
+              ...department,
+              programmes: [...(department.programmes || []), created],
+            })),
+          })),
         }))
       } else if (modal.type === 'level') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
@@ -311,6 +342,7 @@ export default function SchoolStructurePage({ onNavigate }) {
       setFacultyName('')
       setLevelName('')
       setLevelProgrammeId('')
+      setProgrammeName('')
     } catch (e) {
       setError(`Could not save school structure: ${e.message}`)
     } finally {
@@ -448,6 +480,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                                       {menu === menuId && (
                                         <div className="absolute right-2 top-8 z-20 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
                                           <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => { setDepartmentName(department.name); setModal({ type: 'department', facultyId: faculty.id, departmentId: department.id }); setMenu(null) }}>Edit department</button>
+                                          <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => { setProgrammeName(''); setModal({ type: 'programme', facultyId: faculty.id, departmentId: department.id }); setMenu(null) }}>Add programme</button>
                                           <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => { updateDepartment(faculty.id, department.id, { active: !department.active }); setMenu(null) }}>{department.active ? 'Deactivate' : 'Activate'}</button>
                                         </div>
                                       )}
@@ -520,7 +553,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                 <button
                   type="button"
                   disabled={saving || loading || !institutionId}
-                  onClick={() => { setLevelName(''); setLevelProgrammeId(''); setModal({ type: 'level' }) }}
+                  onClick={() => { setLevelName(''); setLevelProgrammeId(structure.programmes.length === 1 ? structure.programmes[0].id : ''); setModal({ type: 'level' }) }}
                   className="mt-3 inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
                 >
                   Add level
@@ -544,7 +577,9 @@ export default function SchoolStructurePage({ onNavigate }) {
                   ? 'Add college'
                   : modal.type === 'faculty'
                     ? 'Add faculty'
-                    : modal.departmentId ? 'Edit department' : 'Add department'}
+                    : modal.type === 'programme'
+                      ? 'Add programme'
+                      : modal.departmentId ? 'Edit department' : 'Add department'}
             </h2>
             <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
               {modal.type === 'level'
@@ -553,7 +588,9 @@ export default function SchoolStructurePage({ onNavigate }) {
                   ? 'College name'
                   : modal.type === 'faculty'
                     ? 'Faculty name'
-                    : 'Department name'}
+                    : modal.type === 'programme'
+                      ? 'Programme name'
+                      : 'Department name'}
               <input
                 autoFocus
                 required
@@ -563,11 +600,14 @@ export default function SchoolStructurePage({ onNavigate }) {
                     ? collegeName
                     : modal.type === 'faculty'
                       ? facultyName
-                      : departmentName}
+                      : modal.type === 'programme'
+                        ? programmeName
+                        : departmentName}
                 onChange={(event) => {
                   if (modal.type === 'level') setLevelName(event.target.value)
                   else if (modal.type === 'college') setCollegeName(event.target.value)
                   else if (modal.type === 'faculty') setFacultyName(event.target.value)
+                  else if (modal.type === 'programme') setProgrammeName(event.target.value)
                   else setDepartmentName(event.target.value)
                 }}
                 className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]"
@@ -587,6 +627,9 @@ export default function SchoolStructurePage({ onNavigate }) {
                     <option key={programme.id} value={programme.id}>{programme.name}</option>
                   ))}
                 </select>
+                {!structure.programmes.length && (
+                  <span className="text-xs text-[#B54708]">No programme yet. Open a department's ··· menu and choose “Add programme” first.</span>
+                )}
               </label>
             )}
             <div className="mt-6 flex justify-end gap-3">

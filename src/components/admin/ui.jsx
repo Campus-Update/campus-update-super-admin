@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+
 // Shared UI parts for the Users + School Administrators screens.
 
 export function StatCard({ title, value, sub, subColor = '#666666' }) {
@@ -145,9 +148,29 @@ export function SearchInput({ placeholder = 'Search by name, email or department
 }
 
 export function DotsMenu({ items, open, onToggle }) {
+  const btnRef = useRef(null)
+  const menuRef = useRef(null)
+  const [pos, setPos] = useState(null)
+
+  useEffect(() => {
+    if (!open || !btnRef.current) { setPos(null); return }
+    const r = btnRef.current.getBoundingClientRect()
+    const height = items.length * 42 + 10
+    const below = r.bottom + 4
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, r.top - height - 4) : below
+    setPos({ top, right: Math.max(8, window.innerWidth - r.right) })
+    const onDown = (event) => {
+      if (menuRef.current?.contains(event.target) || btnRef.current?.contains(event.target)) return
+      onToggle?.()
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open, items.length, onToggle])
+
   return (
     <div className="relative">
       <button
+        ref={btnRef}
         type="button"
         aria-label="Row actions"
         onClick={onToggle}
@@ -155,8 +178,12 @@ export function DotsMenu({ items, open, onToggle }) {
       >
         ···
       </button>
-      {open && (
-        <div className="absolute right-0 top-9 z-30 w-[220px] overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white py-1 shadow-[0px_10px_25px_rgba(16,24,40,0.12)]">
+      {open && pos && createPortal(
+        <div
+          ref={menuRef}
+          style={{ top: pos.top, right: pos.right }}
+          className="fixed z-[70] w-[220px] overflow-hidden rounded-[10px] border border-[#E5E7EB] bg-white py-1 shadow-[0px_10px_25px_rgba(16,24,40,0.12)]"
+        >
           {items.map((it) => (
             <button
               key={it.label}
@@ -168,7 +195,8 @@ export function DotsMenu({ items, open, onToggle }) {
               {it.label}
             </button>
           ))}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   )

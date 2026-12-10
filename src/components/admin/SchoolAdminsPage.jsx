@@ -11,6 +11,23 @@ import { PlusIcon, ViewSmIcon, EditSmIcon, PowerOffIcon } from './Icons.jsx'
 const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', CollegeAdmin: 'College administrator', CourseRep: 'Course representative', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', SuperAdmin: 'Platform administrator' }
 const pad = (n) => String(n).padStart(2, '0')
 
+// The lead-admin endpoint requires names and a password. Names are derived from the
+// email and a throwaway password is generated so the invite can still be a link.
+function namesFromEmail(email) {
+  const local = String(email || '').split('@')[0].replace(/[^a-zA-Z0-9]+/g, ' ').trim();
+  const words = local.split(/\s+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1));
+  return { firstName: words[0] || 'New', lastName: words.slice(1).join(' ') || 'Administrator' };
+}
+
+function tempPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  const bytes = new Uint8Array(10);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  const body = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  return `Cu${body}1#`;
+}
+
 export default function SchoolAdminsPage({ onNavigate }) {
   const [leadOpen, setLeadOpen] = useState(false)
   const [lf, setLf] = useState({ email: '', institutionId: '' })
@@ -20,7 +37,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const [schoolsList, setSchoolsList] = useState([])
   const createLead = async (e) => {
     e.preventDefault(); setLeadBusy(true); setLeadErr('');
-    try { await adminsApi.createLead(lf); setLeadMsg('Invitation sent. The lead administrator can set up their account from the email.'); setLeadOpen(false); setLf({ email: '', institutionId: '' }); load(); }
+    try { await adminsApi.createLead({ ...lf, ...namesFromEmail(lf.email), password: tempPassword() }); setLeadMsg('Invitation sent. The lead administrator can set up their account from the email.'); setLeadOpen(false); setLf({ email: '', institutionId: '' }); load(); }
     catch (e2) { setLeadErr(e2.message); } finally { setLeadBusy(false); }
   };
   const [menu, setMenu] = useState(null)
@@ -246,7 +263,7 @@ export default function SchoolAdminsPage({ onNavigate }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <form onSubmit={createLead} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
             <h2 className="text-sm font-semibold">Provision a lead administrator</h2>
-            <p className="mb-3 text-xs text-[#6B7280]">An invitation will be sent so the lead administrator can complete their account setup.</p>
+            <p className="mb-3 text-xs text-[#6B7280]">An invitation will be sent so the lead administrator can complete their account setup and choose their own password.</p>
             <div className="grid gap-2">
               <input className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" type="email" placeholder="Email" required value={lf.email} onChange={(e) => setLf({ ...lf, email: e.target.value })} />
               <select className="h-10 rounded-lg border border-[#D1D5DC] px-3 text-sm" required value={lf.institutionId} onChange={(e) => setLf({ ...lf, institutionId: e.target.value })}>
