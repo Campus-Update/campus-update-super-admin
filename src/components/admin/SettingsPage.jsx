@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import PasswordInput from './PasswordInput.jsx'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { adminApi, authApi, getProfile, setProfile } from '../../lib/api.js'
@@ -7,6 +8,7 @@ import { timeAgo } from '../../lib/format.jsx'
 const inputCls =
   'h-12 w-full rounded-lg border border-[#D1D5DC] bg-white px-4 text-sm text-[#111827] outline-none focus:border-[#4F46E5] focus:ring-2 focus:ring-[#EEEDFD]'
 const disabledCls = 'h-12 w-full rounded-lg border border-[#E5E7EB] bg-[#F3F4F6] px-4 text-sm text-[#9CA3AF] outline-none'
+const MAX_IMAGE_SIZE = 3 * 1024 * 1024
 
 const Toggle = ({ on, onChange }) => (
   <button
@@ -30,16 +32,31 @@ function ProfileTab({ profile, onSaved }) {
   const [first, setFirst] = useState(profile?.firstName || '')
   const [last, setLast] = useState(profile?.lastName || '')
   const [busy, setBusy] = useState(false)
+  const [photoBusy, setPhotoBusy] = useState(false)
   const [error, setError] = useState('')
   const photoRef = useRef(null)
-  const pickPhoto = (e) => {
+  const pickPhoto = async (e) => {
     const img = e.target.files?.[0]
     if (!img) return
+    setError('')
+    if (img.size > MAX_IMAGE_SIZE) {
+      setError('Photo must be 3MB or smaller.')
+      e.target.value = ''
+      return
+    }
     const form = new FormData()
     form.append('file', img)
-    authApi.uploadPhoto(form)
-      .then((updated) => { setProfile(updated); onSaved && onSaved() })
-      .catch(() => setError('Photo upload failed.'))
+    setPhotoBusy(true)
+    try {
+      const updated = await authApi.uploadPhoto(form)
+      setProfile(updated)
+      onSaved && onSaved()
+    } catch (uploadError) {
+      setError(`Photo upload failed: ${uploadError.message}`)
+    } finally {
+      setPhotoBusy(false)
+      e.target.value = ''
+    }
   }
 
   const save = async () => {
@@ -68,14 +85,15 @@ function ProfileTab({ profile, onSaved }) {
           <button type="button" aria-label="Change profile photo" onClick={() => photoRef.current?.click()} className="h-full w-full">
             <img src={profile?.profileImageUrl || '/images/avatar-john.png'} alt="Profile" className="h-full w-full object-cover" />
           </button>
-          <input ref={photoRef} type="file" accept="image/png, image/jpeg" hidden onChange={pickPhoto} />
+          <input ref={photoRef} type="file" accept="image/png, image/jpeg" hidden onChange={pickPhoto} disabled={photoBusy} />
           <span className="absolute bottom-0 flex h-7 w-full items-center justify-center bg-black/50">
             <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" stroke="#fff" strokeWidth="1.3" fill="none" strokeLinejoin="round"><path d="M2 5h3l1-1.5h4L11 5h3v8H2V5Zm6 5.5A2.5 2.5 0 1 0 8 5.5a2.5 2.5 0 0 0 0 5Z" /></svg>
           </span>
         </span>
         <div>
           <p className="text-[15px] font-semibold leading-5 text-[#111827]">Profile Photo</p>
-          <p className="text-[13px] leading-4 text-[#9CA3AF]">PNG, JPG or GIF. Max 5MB.</p>
+          <p className="text-[13px] leading-4 text-[#9CA3AF]">PNG or JPG. Max 3MB.</p>
+          {photoBusy && <p className="mt-1 text-[13px] leading-4 text-[#6B7280]">Uploading photo…</p>}
         </div>
       </div>
 
@@ -326,14 +344,11 @@ function SecurityTab() {
       </div>
 
       <Field label="Current Password">
-        <span className="relative block">
-          <input type="password" className={`${inputCls} pr-10`} value={cur} onChange={(e) => setCur(e.target.value)} />
-          <svg viewBox="0 0 16 16" className="absolute right-3 top-3.5 h-4 w-4" stroke="#9CA3AF" strokeWidth="1.3" fill="none" strokeLinejoin="round"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Zm6.5 2A2 2 0 1 0 8 6a2 2 0 0 0 0 4Z" /></svg>
-        </span>
+        <PasswordInput inputClass={inputCls} value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
       </Field>
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <Field label="New Password"><input type="password" className={inputCls} placeholder="Enter new password" value={nw} onChange={(e) => setNw(e.target.value)} /></Field>
-        <Field label="Confirm New Password"><input type="password" className={inputCls} placeholder="Confirm new password" value={cf} onChange={(e) => setCf(e.target.value)} /></Field>
+        <Field label="New Password"><PasswordInput inputClass={inputCls} placeholder="Enter new password" value={nw} onChange={(e) => setNw(e.target.value)} autoComplete="new-password" /></Field>
+        <Field label="Confirm New Password"><PasswordInput inputClass={inputCls} placeholder="Confirm new password" value={cf} onChange={(e) => setCf(e.target.value)} autoComplete="new-password" /></Field>
       </div>
       <p className="text-[13px] leading-4 text-[#9CA3AF]">Must be at least 8 characters with one uppercase, one number, and one special character.</p>
       {msg && <p className={`rounded-lg px-4 py-3 text-sm leading-5 ${msg.kind === 'ok' ? 'bg-[#E6F6F0] text-[#0F7B5F]' : 'bg-[#FEE4E2] text-[#D92D20]'}`}>{msg.text}</p>}

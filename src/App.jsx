@@ -12,12 +12,14 @@ import LoginPage from './components/admin/LoginPage.jsx'
 import AuditLogPage from './components/admin/AuditLogPage.jsx'
 import AnalyticsPage from './components/admin/AnalyticsPage.jsx'
 import SettingsPage from './components/admin/SettingsPage.jsx'
+import AccountSetupPage from './components/admin/AccountSetupPage.jsx'
 import { getAuth } from './lib/api.js'
 
 const PAGES = ['users', 'schools', 'admins', 'structure', 'content', 'events', 'ads', 'audit', 'analytics', 'settings']
 
 const fromHash = () => {
   const h = window.location.hash.replace(/^#\/?/, '')
+  if (h.startsWith('setup')) return { page: 'setup', setupQuery: h.includes('?') ? h.split('?')[1] : '' }
   const m = h.match(/^schools\/([^/]+)$/)
   if (m) return { page: 'school-detail', id: m[1] }
   const ad = h.match(/^ads\/([^/]+)$/)
@@ -38,6 +40,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  if (route.page === 'setup') return <AccountSetupPage query={route.setupQuery} />
   if (!authed) return <LoginPage onLoggedIn={() => setAuthed(true)} />
 
   const navigate = (id) => {

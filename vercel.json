@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://campus-update-api-production-182508374043.us-east1.run.app/api/$1"
+    }
+  ]
+}

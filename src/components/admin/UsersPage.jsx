@@ -13,11 +13,15 @@ const ROLE_LABEL = {
   InstitutionAdmin: 'School admin',
   LeadSchoolAdmin: 'School admin',
   SchoolAdmin: 'School admin',
+  CollegeAdmin: 'College administrator',
+  FacultyAdmin: 'Faculty administrator',
+  DepartmentAdmin: 'Department administrator',
+  CourseRep: 'Course representative',
   NewsAdmin: 'School admin',
   CalendarAdmin: 'School admin',
   SuperAdmin: 'Platform admin',
 }
-const isSchoolAdmin = (user) => ROLE_LABEL[user.role] === 'School admin'
+const isSchoolAdmin = (user) => ['InstitutionAdmin', 'LeadSchoolAdmin', 'SchoolAdmin', 'CollegeAdmin', 'FacultyAdmin', 'DepartmentAdmin', 'CourseRep', 'NewsAdmin', 'CalendarAdmin'].includes(user.role)
 const isSuspended = (user) => user.isSuspended || user.status === 'Suspended'
 const isActive = (user) => user.isActive && !isSuspended(user)
 const isDeactivated = (user) => !user.isActive && !isSuspended(user)
@@ -71,6 +75,9 @@ const CHIPS = [
 export default function UsersPage({ onNavigate }) {
   const deptRows = useDepartments()
   const [menu, setMenu] = useState(null)
+  const [confirm, setConfirm] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [modal, setModal] = useState(null)
   const [navOpen, setNavOpen] = useState(false)
   const [users, setUsers] = useState([])
@@ -167,7 +174,7 @@ export default function UsersPage({ onNavigate }) {
 
             {/* Table */}
             <div className="overflow-x-auto px-4 pt-6">
-              <table className="w-full min-w-[960px] table-fixed border-collapse">
+              <table className="w-full min-w-[960px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[22%]">USER</TH>
@@ -183,7 +190,7 @@ export default function UsersPage({ onNavigate }) {
                 <tbody>
                   {visibleUsers.map((r, i) => (
                     <tr key={r.id || i} className="h-[58px] bg-white">
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="USER">
                         <div className="flex items-center gap-4">
                           <AvatarChip name={`${(r.firstName || '?')[0]}${(r.lastName || '')[0] || ''}`.toUpperCase()} />
                           <div className="flex flex-col gap-1">
@@ -192,15 +199,15 @@ export default function UsersPage({ onNavigate }) {
                           </div>
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{ROLE_LABEL[r.role] || r.role}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.institutionName || '—'}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">—</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">—</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="TYPE">{ROLE_LABEL[r.role] || r.role}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS">{r.institutionName || '—'}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT">—</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL">—</td>
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="STATUS">
                         <StatusBadge label={isSuspended(r) ? 'Suspended' : r.isActive ? 'Active' : 'Deactivated'} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LAST ACTIVE">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5" data-label="ACTION">
                         <DotsMenu
                           open={menu === i}
                           onToggle={() => setMenu(menu === i ? null : i)}
@@ -208,9 +215,7 @@ export default function UsersPage({ onNavigate }) {
                             { label: 'View Details', icon: <ViewSmIcon />, onClick: () => setMenu(null) },
                             { label: 'Assign Institution', icon: <AssignIcon />, onClick: () => { setMenu(null); setModal('assign') } },
                             { label: 'Suspend account', icon: <OctagonPauseIcon />, onClick: () => { setMenu(null); setModal('suspend') } },
-                            r.isActive
-                              ? { label: 'Deactivate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: false }).then(load) } }
-                              : { label: 'Activate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); usersApi.patch(r.id, { isActive: true }).then(load) } },
+                            { label: r.isActive ? 'Deactivate account' : 'Activate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); setActionError(''); setConfirm({ user: r, next: !r.isActive }) } },
                           ]}
                         />
                       </td>
@@ -237,7 +242,7 @@ export default function UsersPage({ onNavigate }) {
               </button>
             </div>
             <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] table-fixed border-collapse">
+            <table className="w-full min-w-[640px] table-fixed border-collapse" data-cards="true">
               <thead>
                 <tr className="h-10">
                   <TH sort>DEPARTMENT</TH>
@@ -249,10 +254,10 @@ export default function UsersPage({ onNavigate }) {
               <tbody>
                 {deptRows.map((d, i) => (
                   <tr key={d.name} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
-                    <td className="px-4 py-2.5 text-sm font-medium leading-[15.2px] text-[#344054]">{d.name}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.registered}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.total}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]">{d.rate}</td>
+                    <td className="px-4 py-2.5 text-sm font-medium leading-[15.2px] text-[#344054]" data-label="DEPARTMENT">{d.name}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="REGISTERED">{d.registered}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="ESTIMATED ROLL">{d.total}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="COVERAGE">{d.rate}</td>
                   </tr>
                 ))}
               </tbody>
@@ -265,6 +270,29 @@ export default function UsersPage({ onNavigate }) {
       {modal === 'assign' && <InstitutionsModal onClose={() => setModal(null)} />}
       {modal === 'suspend' && <SuspendModal onClose={() => setModal(null)} />}
       {modal === 'deactivate' && <DeactivateModal kind="user" onClose={() => setModal(null)} />}
+      {confirm ? (
+        <ConfirmActionModal
+          title={confirm.next ? 'Activate this account?' : 'Deactivate this account?'}
+          description={`${confirm.user.firstName || ''} ${confirm.user.lastName || ''} (${confirm.user.email})`.trim() + (confirm.next ? ' will be able to sign in again.' : ' will lose access immediately.')}
+          confirmLabel={confirm.next ? 'Activate Account' : 'Deactivate Account'}
+          tone={confirm.next ? 'primary' : 'warning'}
+          busy={actionBusy}
+          error={actionError}
+          onCancel={() => { setConfirm(null); setActionError('') }}
+          onConfirm={async () => {
+            setActionBusy(true); setActionError('')
+            try {
+              await usersApi.suspend(confirm.user.id, !confirm.next, 'Changed by Super Admin')
+              setConfirm(null)
+              load()
+            } catch (e) {
+              setActionError(e.message || 'That did not work. Try again.')
+            } finally {
+              setActionBusy(false)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

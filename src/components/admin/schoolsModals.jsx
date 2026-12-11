@@ -169,3 +169,91 @@ export function SchoolSuccessModal({ onClose, school }) {
     </ModalShell>
   )
 }
+
+export function EditSchoolModal({ school, onClose, onSubmit, error = '', busy = false }) {
+  const base = {
+    name: school?.name || '',
+    acronym: school?.acronym || '',
+    state: school?.state || '',
+    location: school?.location || '',
+    contactEmail: school?.contactEmail || '',
+    contactPhone: school?.contactPhone || '',
+    schoolType: school?.schoolType || 'Private university',
+    notes: school?.notes || '',
+  }
+  return (
+    <ModalShell width={620}>
+      <div className="flex flex-col gap-5 p-6">
+        <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-1">
+            <h2 className="text-lg font-semibold text-[#111827]">Edit school</h2>
+            <p className="text-sm text-[#6B7280]">Update the institution record. Deactivate it from the row menu.</p>
+          </div>
+          <button type="button" aria-label="Close" onClick={onClose} className="mt-1 text-[#6B7280] hover:text-black">
+            <CloseIcon />
+          </button>
+        </div>
+        <form
+          className="mx-auto flex w-full max-w-[560px] flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const fd = new FormData(e.currentTarget)
+            const g = (k) => (fd.get(k) || '').toString().trim()
+            onSubmit?.({
+              name: g('name'),
+              acronym: g('acronym'),
+              state: g('state'),
+              location: g('location'),
+              contactEmail: g('contactEmail'),
+              contactPhone: g('contactPhone'),
+              schoolType: fd.get('schoolType') || base.schoolType,
+              notes: g('notes'),
+            })
+          }}
+        >
+          <Field label="Institution name">
+            <input name="name" required defaultValue={base.name} className={inputCls} />
+          </Field>
+          <div className="flex flex-col gap-4 sm:flex-row">
+            <Field label="Short name">
+              <input name="acronym" defaultValue={base.acronym} className={inputCls} placeholder="e.g. CU" />
+            </Field>
+            <Field label="State">
+              <input name="state" defaultValue={base.state} className={inputCls} placeholder="e.g. Osun" />
+            </Field>
+          </div>
+          <Field label="Location">
+            <input name="location" defaultValue={base.location} className={inputCls} placeholder="City, State" />
+          </Field>
+          <Field label="Type">
+            <SelectWrap>
+              <select name="schoolType" className={selectCls} defaultValue={base.schoolType}>
+                {['Private university', 'Federal university', 'State university', 'Polytechnic', 'College of Education', 'Others'].map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </SelectWrap>
+          </Field>
+          <div className="flex flex-col gap-4 sm:flex-row">
+            <Field label="Contact email">
+              <input name="contactEmail" type="email" required defaultValue={base.contactEmail} placeholder="name@school.edu" className={inputCls} />
+            </Field>
+            <Field label="Contact phone">
+              <input name="contactPhone" required pattern="[0-9+()\-\s]{7,20}" title="Digits, spaces, +, - only (at least 7 characters)" defaultValue={base.contactPhone} placeholder="+234 800 000 0000" className={inputCls} />
+            </Field>
+          </div>
+          <Field label="Notes">
+            <input name="notes" defaultValue={base.notes} className={inputCls} placeholder="Agreement signed" />
+          </Field>
+          {error && <p className="rounded-lg bg-[#FEE4E2] px-3 py-2 text-sm text-[#D92D20]">{error}</p>}
+          <div className="mt-2 flex justify-end gap-3">
+            <button type="button" onClick={onClose} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm text-[#374151]">Cancel</button>
+            <button type="submit" disabled={busy} className="h-10 rounded-lg bg-[#4F46E5] px-5 text-sm font-semibold text-white disabled:opacity-60">
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </ModalShell>
+  )
+}

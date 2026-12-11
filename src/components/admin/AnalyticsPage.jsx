@@ -142,7 +142,7 @@ export default function AnalyticsPage({ onNavigate }) {
               <button type="button" className="text-[13px] font-medium leading-4 text-[#4F46E5]">View all</button>
             </div>
             <div className="overflow-x-auto px-4 pt-4">
-              <table className="w-full min-w-[900px] table-fixed border-collapse">
+              <table className="w-full min-w-[900px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[26%]">INSTITUTION</TH>
@@ -157,13 +157,13 @@ export default function AnalyticsPage({ onNavigate }) {
                 <tbody>
                   {instRows.map((r, i) => (
                     <tr key={i} className="h-[58px] border-t border-[#EDEDF0] bg-white">
-                      <td className="truncate px-4 py-2.5 text-[15px] font-semibold leading-4 text-[#344054]">{r.name}</td>
-                      <td className="px-4 py-2.5"><StatusBadge label={r.status} /></td>
-                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]">{r.students.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]">{r.staff.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]">{r.weekly.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]">{r.live.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]">{r.views.toLocaleString()}</td>
+                      <td className="truncate px-4 py-2.5 text-[15px] font-semibold leading-4 text-[#344054]" data-label="INSTITUTION">{r.name}</td>
+                      <td className="px-4 py-2.5" data-label="STATUS"><StatusBadge label={r.status} /></td>
+                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]" data-label="STUDENTS">{r.students.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]" data-label="STAFF">{r.staff.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]" data-label="WEEKLY ACTIVE">{r.weekly.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]" data-label="LIVE CONTENT">{r.live.toLocaleString()}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-4 text-[#344054]" data-label="VIEWS">{r.views.toLocaleString()}</td>
                     </tr>
                   ))}
                   {instRows.length === 0 && (
@@ -202,13 +202,13 @@ export default function AnalyticsPage({ onNavigate }) {
 
           <section className="flex flex-col gap-5 rounded-[10px] border border-[#DBDBDB] bg-white p-6">
             <h3 className="text-base font-semibold leading-[18px] text-[#111827]">Registration coverage</h3>
-            <div className="flex items-end justify-between gap-3 overflow-x-auto pt-2">
+            <div className="flex w-full items-end justify-between gap-1.5 overflow-x-auto pt-2 md:gap-3">
               {weeks.map((w, i) => (
-                <div key={i} className="flex min-w-[52px] flex-1 flex-col items-center gap-2">
-                  <div className="flex h-[140px] w-9 flex-col justify-end rounded-t-[4px] bg-[#F1F1F4]">
-                    <div className="w-9 rounded-t-[4px] bg-gradient-to-t from-[#3730A3] to-[#A5A0F7]" style={{ height: `${Math.max(8, Math.round((w / maxWeek) * 100))}%` }} />
+                <div key={i} className="flex min-w-[26px] flex-1 flex-col items-center gap-2 md:min-w-[52px]">
+                  <div className="flex h-[100px] w-5 flex-col justify-end rounded-t-[4px] bg-[#F1F1F4] md:h-[140px] md:w-9">
+                    <div className="w-5 rounded-t-[4px] bg-gradient-to-t from-[#3730A3] to-[#A5A0F7] md:w-9" style={{ height: `${Math.max(8, Math.round((w / maxWeek) * 100))}%` }} />
                   </div>
-                  <span className="text-[11px] leading-3 text-[#9CA3AF]">Week {i + 1}</span>
+                  <span className="text-[9px] leading-3 text-[#9CA3AF] md:text-[11px]">W{i + 1}</span>
                 </div>
               ))}
             </div>

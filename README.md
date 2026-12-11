@@ -10,6 +10,10 @@ npm run dev        # http://localhost:5174
 npm run build      # production build (CI check)
 ```
 
+## Deployment
+
+Production deployments proxy `/api/*` requests to the production API through the Vercel and Netlify rewrites. The Vite dev and preview servers use the same production API.
+
 ## Screens
 
 | Page | Route (hash) | Figma frame |

@@ -118,7 +118,7 @@ export default function AuditLogPage({ onNavigate }) {
             </div>
 
             <div className="overflow-x-auto px-4 pt-4">
-              <table className="w-full min-w-[1000px] table-fixed border-collapse">
+              <table className="w-full min-w-[1000px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
                     <TH sort className="w-[17%]">DATE AND TIME</TH>
@@ -131,22 +131,22 @@ export default function AuditLogPage({ onNavigate }) {
                 <tbody>
                   {shown.map((r, i) => (
                     <tr key={i} className="border-t border-[#EDEDF0] bg-white">
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-4" data-label="DATE AND TIME">
                         <span className="block text-[15px] font-semibold leading-5 text-[#344054]">
                           {new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
                         </span>
                         <span className="mt-1 block text-[13px] leading-4 text-[#9CA3AF]">{timeAgo(r.at)}</span>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-4" data-label="ADMINISTRATOR">
                         <span className="block truncate text-[15px] leading-5 text-[#344054]">{r.who}</span>
                         <span className="mt-1 block truncate text-[13px] leading-4 text-[#9CA3AF]">{r.role}</span>
                       </td>
-                      <td className="px-4 py-4">
+                      <td className="px-4 py-4" data-label="ACTION">
                         <span className="block truncate text-[15px] leading-5 text-[#344054]">{r.action}</span>
                         <span className="mt-1.5 block"><Tag t={r.tag} /></span>
                       </td>
-                      <td className="truncate px-4 py-4 text-[13px] leading-4 text-[#6B7280]">{r.resource}</td>
-                      <td className="truncate px-4 py-4 text-[13px] leading-4 text-[#6B7280]">{r.inst}</td>
+                      <td className="truncate px-4 py-4 text-[13px] leading-4 text-[#6B7280]" data-label="AFFECTED RESOURCE">{r.resource}</td>
+                      <td className="truncate px-4 py-4 text-[13px] leading-4 text-[#6B7280]" data-label="INSTITUTION">{r.inst}</td>
                     </tr>
                   ))}
                   {shown.length === 0 && (
