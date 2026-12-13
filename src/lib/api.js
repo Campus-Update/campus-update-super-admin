@@ -147,6 +147,7 @@ export const adminApi = {
   updateSchoolStructureSettings: (institutionId, body) => api(`/api/v1/admin/schools/${institutionId}/structure/settings`, { method: 'PUT', body }),
   createSchoolStructureItem: (institutionId, kind, body) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}`, { method: 'POST', body }),
   updateSchoolStructureItem: (institutionId, kind, id, body) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}/${id}`, { method: 'PUT', body }),
+  deleteSchoolStructureItem: (institutionId, kind, id) => api(`/api/v1/admin/schools/${institutionId}/structure/${kind}/${id}`, { method: 'DELETE' }),
   audit: (params) => qsApi('/api/v1/admin/audit', params),
   schools: (params) => qsApi('/api/v1/admin/schools', params),
   setSchoolStatus: (id, isActive) => api(`/api/v1/admin/schools/${id}/status`, { method: 'PATCH', body: { isActive } }),
