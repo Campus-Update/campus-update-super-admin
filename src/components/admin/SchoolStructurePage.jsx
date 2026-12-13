@@ -49,9 +49,13 @@ function mapSchoolStructure(school) {
       'Academic levels': !!settings.usesAcademicLevels,
     },
     programmes,
-    academicLevels: programmes.flatMap((programme) =>
-      (programme.levels || []).map((level) => ({ ...level, programmeId: programme.id })),
-    ),
+    academicLevels: [
+      // Backend 12/12/2026: levels can exist directly on the school (parentId null).
+      ...(school.levels || []).filter((level) => !level.parentId).map((level) => ({ ...level, programmeId: null })),
+      ...programmes.flatMap((programme) =>
+        (programme.levels || []).map((level) => ({ ...level, programmeId: programme.id })),
+      ),
+    ],
   }
 }
 
@@ -219,10 +223,6 @@ export default function SchoolStructurePage({ onNavigate }) {
           : modal?.type === 'programme'
             ? programmeName.trim()
             : departmentName.trim()
-    if (modal?.type === 'level' && !levelProgrammeId) {
-      setError('Add a programme to a department first — academic levels sit under a programme.')
-      return
-    }
     if (!value || !institutionId) return
     setSaving(true)
     setError('')
@@ -276,11 +276,12 @@ export default function SchoolStructurePage({ onNavigate }) {
           })),
         }))
       } else if (modal.type === 'level') {
+        const parentProgramme = structure.programmes.find((programme) => programme.id === levelProgrammeId)
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
           name: value,
           code: null,
-          parentId: levelProgrammeId,
-          sortOrder: structure.programmes.find((programme) => programme.id === levelProgrammeId)?.levels?.length || 0,
+          parentId: levelProgrammeId || null,
+          sortOrder: parentProgramme?.levels?.length || 0,
           isActive: true,
         })
         setStructure((current) => ({
@@ -288,13 +289,15 @@ export default function SchoolStructurePage({ onNavigate }) {
           academicLevels: [...current.academicLevels, {
             id: created.id,
             name: created.name,
-            programmeId: levelProgrammeId,
+            programmeId: levelProgrammeId || null,
             sortOrder: created.sortOrder,
           }],
-          programmes: current.programmes.map((programme) => programme.id !== levelProgrammeId ? programme : ({
-            ...programme,
-            levels: [...(programme.levels || []), created],
-          })),
+          programmes: levelProgrammeId
+            ? current.programmes.map((programme) => programme.id !== levelProgrammeId ? programme : ({
+              ...programme,
+              levels: [...(programme.levels || []), created],
+            }))
+            : current.programmes,
         }))
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
@@ -543,7 +546,10 @@ export default function SchoolStructurePage({ onNavigate }) {
                 {structure.levelsInUse['Academic levels'] ? (
                   <div className="flex flex-wrap gap-2">
                     {structure.academicLevels.map((level) => (
-                      <span key={level.id} className="rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">{level.name}</span>
+                      <span key={level.id} className="rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">
+                        {level.name}
+                        {!level.programmeId && <span className="ml-1 font-normal text-[#6B7280]">· school-wide</span>}
+                      </span>
                     ))}
                     {!structure.academicLevels.length && <p className="text-xs text-[#6B7280]">No academic levels have been configured.</p>}
                   </div>
@@ -617,19 +623,16 @@ export default function SchoolStructurePage({ onNavigate }) {
               <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
                 Programme
                 <select
-                  required
                   value={levelProgrammeId}
                   onChange={(event) => setLevelProgrammeId(event.target.value)}
                   className="h-10 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5]"
                 >
-                  <option value="" disabled>Select programme</option>
+                  <option value="">School-wide (no programme)</option>
                   {structure.programmes.map((programme) => (
                     <option key={programme.id} value={programme.id}>{programme.name}</option>
                   ))}
                 </select>
-                {!structure.programmes.length && (
-                  <span className="text-xs text-[#B54708]">No programme yet. Open a department's ··· menu and choose “Add programme” first.</span>
-                )}
+                <span className="text-xs text-[#6B7280]">Leave it school-wide, or attach the level to a programme.</span>
               </label>
             )}
             <div className="mt-6 flex justify-end gap-3">
