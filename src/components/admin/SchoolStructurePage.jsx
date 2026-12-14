@@ -14,7 +14,7 @@ const EMPTY_STRUCTURE = {
   programmes: [],
 }
 const COLLEGE_CODE_MAX_LENGTH = 30
-const DEFAULT_LEVEL_PROGRAMME = 'Undergrad'
+const DEFAULT_LEVEL_PROGRAMME = 'Undergraduate'
 
 function mapSchoolStructure(school) {
   const settings = school.structureSettings || {}
@@ -366,13 +366,13 @@ export default function SchoolStructurePage({ onNavigate }) {
         if (!parentProgramme) {
           parentProgramme = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
             name: DEFAULT_LEVEL_PROGRAMME,
-            code: 'undergrad',
+            code: 'undergraduate',
             parentId: null,
             sortOrder: structure.programmes.length,
             isActive: true,
           })
           if (!parentProgramme?.id) {
-            throw new Error('The Undergrad programme was created without an ID.')
+            throw new Error('The Undergraduate programme was created without an ID.')
           }
           parentProgramme = { ...parentProgramme, departmentId: null, facultyId: null, levels: parentProgramme.levels || [] }
           setStructure((current) => ({ ...current, programmes: [...current.programmes, parentProgramme] }))
@@ -764,11 +764,11 @@ export default function SchoolStructurePage({ onNavigate }) {
               <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
                 Programme
                 <select
-                  value="undergrad"
+                  value="undergraduate"
                   disabled
                   className="h-10 rounded-lg border border-[#D1D5DC] bg-[#F9FAFB] px-3 text-[#667085]"
                 >
-                  <option value="undergrad">{DEFAULT_LEVEL_PROGRAMME}</option>
+                  <option value="undergraduate">{DEFAULT_LEVEL_PROGRAMME}</option>
                 </select>
               </label>
             )}
