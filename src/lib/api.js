@@ -124,6 +124,7 @@ export const schoolsApi = {
 export const usersApi = {
   createAdmin: (b) => api('/api/v1/admin/administrators', { method: 'POST', body: b }),
   patch: (id, b) => api(`/api/v1/admin/users/${id}`, { method: 'PATCH', body: b }),
+  delete: (id) => api(`/api/v1/admin/users/${id}`, { method: 'DELETE' }),
   // The real activate/deactivate switch for institution administrators (200 for SuperAdmin).
   suspend: (id, isSuspended, reason) => api(`/api/v1/admin/users/${id}/suspension`, { method: 'PATCH', body: { isSuspended, reason } }),
 }
