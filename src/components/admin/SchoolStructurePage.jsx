@@ -14,6 +14,7 @@ const EMPTY_STRUCTURE = {
   programmes: [],
 }
 const COLLEGE_CODE_MAX_LENGTH = 30
+const DEFAULT_LEVEL_PROGRAMME = 'Undergrad'
 
 function mapSchoolStructure(school) {
   const settings = school.structureSettings || {}
@@ -115,7 +116,6 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [collegeCode, setCollegeCode] = useState('')
   const [facultyName, setFacultyName] = useState('')
   const [levelName, setLevelName] = useState('')
-  const [levelProgrammeId, setLevelProgrammeId] = useState('')
   const [programmeName, setProgrammeName] = useState('')
   const [menu, setMenu] = useState(null)
   const [error, setError] = useState('')
@@ -360,12 +360,28 @@ export default function SchoolStructurePage({ onNavigate }) {
           })),
         }))
       } else if (modal.type === 'level') {
-        const parentProgramme = structure.programmes.find((programme) => programme.id === levelProgrammeId)
+        let parentProgramme = structure.programmes.find((programme) =>
+          ['undergrad', 'undergraduate'].includes(String(programme.name || '').trim().toLowerCase()),
+        )
+        if (!parentProgramme) {
+          parentProgramme = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
+            name: DEFAULT_LEVEL_PROGRAMME,
+            code: 'undergrad',
+            parentId: null,
+            sortOrder: structure.programmes.length,
+            isActive: true,
+          })
+          if (!parentProgramme?.id) {
+            throw new Error('The Undergrad programme was created without an ID.')
+          }
+          parentProgramme = { ...parentProgramme, departmentId: null, facultyId: null, levels: parentProgramme.levels || [] }
+          setStructure((current) => ({ ...current, programmes: [...current.programmes, parentProgramme] }))
+        }
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
           name: value,
           code: null,
-          parentId: levelProgrammeId || null,
-          sortOrder: parentProgramme?.levels?.length || 0,
+          parentId: parentProgramme.id,
+          sortOrder: parentProgramme.levels?.length || 0,
           isActive: true,
         })
         setStructure((current) => ({
@@ -373,15 +389,13 @@ export default function SchoolStructurePage({ onNavigate }) {
           academicLevels: [...current.academicLevels, {
             id: created.id,
             name: created.name,
-            programmeId: levelProgrammeId || null,
+            programmeId: parentProgramme.id,
             sortOrder: created.sortOrder,
           }],
-          programmes: levelProgrammeId
-            ? current.programmes.map((programme) => programme.id !== levelProgrammeId ? programme : ({
-              ...programme,
-              levels: [...(programme.levels || []), created],
-            }))
-            : current.programmes,
+          programmes: current.programmes.map((programme) => programme.id !== parentProgramme.id ? programme : ({
+            ...programme,
+            levels: [...(programme.levels || []), created],
+          })),
         }))
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
@@ -428,7 +442,6 @@ export default function SchoolStructurePage({ onNavigate }) {
       setCollegeName('')
       setFacultyName('')
       setLevelName('')
-      setLevelProgrammeId('')
       setProgrammeName('')
     } catch (e) {
       setError(`Could not save school structure: ${e.message}`)
@@ -667,7 +680,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                 <button
                   type="button"
                   disabled={saving || loading || !institutionId}
-                  onClick={() => { setLevelName(''); setLevelProgrammeId(structure.programmes.length === 1 ? structure.programmes[0].id : ''); setModal({ type: 'level' }) }}
+                  onClick={() => { setLevelName(''); setModal({ type: 'level' }) }}
                   className="mt-3 inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
                 >
                   Add level
@@ -751,16 +764,12 @@ export default function SchoolStructurePage({ onNavigate }) {
               <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
                 Programme
                 <select
-                  value={levelProgrammeId}
-                  onChange={(event) => setLevelProgrammeId(event.target.value)}
-                  className="h-10 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5]"
+                  value="undergrad"
+                  disabled
+                  className="h-10 rounded-lg border border-[#D1D5DC] bg-[#F9FAFB] px-3 text-[#667085]"
                 >
-                  <option value="">School-wide (no programme)</option>
-                  {structure.programmes.map((programme) => (
-                    <option key={programme.id} value={programme.id}>{programme.name}</option>
-                  ))}
+                  <option value="undergrad">{DEFAULT_LEVEL_PROGRAMME}</option>
                 </select>
-                <span className="text-xs text-[#6B7280]">Leave it school-wide, or attach the level to a programme.</span>
               </label>
             )}
             {error && <p role="alert" className="mt-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
