@@ -368,24 +368,57 @@ export default function SchoolStructurePage({ onNavigate }) {
           })),
         }))
       } else if (modal.type === 'level') {
-        // Backend 12/12/2026: a level can live directly on the school (parentId null),
-        // so we no longer invent an "Undergraduate" programme to hang levels on.
-        const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
-          name: value,
-          code: null,
-          parentId: null,
-          sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
-          isActive: true,
-        })
-        setStructure((current) => ({
-          ...current,
-          academicLevels: [...current.academicLevels, {
-            id: created.id,
-            name: created.name,
-            programmeId: null,
-            sortOrder: created.sortOrder,
-          }],
-        }))
+        // The mobile onboarding flow is Programme -> Level, so a level only shows
+        // up there when it hangs off a programme. Attach every new level to every
+        // active programme instead of planting it on one.
+        const programmes = structure.programmes.filter((programme) => programme.active !== false)
+        if (!programmes.length) {
+          const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
+            name: value,
+            code: null,
+            parentId: null,
+            sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
+            isActive: true,
+          })
+          setStructure((current) => ({
+            ...current,
+            academicLevels: [...current.academicLevels, {
+              id: created.id,
+              name: created.name,
+              programmeId: null,
+              sortOrder: created.sortOrder,
+            }],
+          }))
+        } else {
+          const createdRows = []
+          for (const programme of programmes) {
+            // eslint-disable-next-line no-await-in-loop
+            const row = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
+              name: value,
+              code: null,
+              parentId: programme.id,
+              sortOrder: (programme.levels || []).length,
+              isActive: true,
+            })
+            createdRows.push({ row, programmeId: programme.id })
+          }
+          setStructure((current) => ({
+            ...current,
+            academicLevels: [
+              ...current.academicLevels,
+              ...createdRows.map(({ row, programmeId }) => ({
+                id: row.id,
+                name: row.name,
+                programmeId,
+                sortOrder: row.sortOrder,
+              })),
+            ],
+            programmes: current.programmes.map((programme) => {
+              const hit = createdRows.find(({ programmeId }) => programmeId === programme.id)
+              return hit ? { ...programme, levels: [...(programme.levels || []), hit.row] } : programme
+            }),
+          }))
+        }
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
         if (department) {
@@ -751,7 +784,7 @@ export default function SchoolStructurePage({ onNavigate }) {
             )}
             {modal.type === 'level' && (
               <p className="mt-4 rounded-lg bg-[#EEEDFD] px-4 py-3 text-xs text-[#4F46E5]">
-                Levels are school-wide — the same level applies to every department, so it is not tied to one programme.
+                The level is added to every programme in this school, so it shows up in the app wherever a programme is picked.
               </p>
             )}
             {error && <p role="alert" className="mt-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
