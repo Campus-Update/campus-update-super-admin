@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { PlusIcon } from './Icons.jsx'
 import { adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
+import { ConfirmActionModal } from './modals.jsx'
+
+// Backend stores structure codes as varchar(30); derive a short slug so long
+// names ("College of Science, Engineering and Technology") cannot 400.
+const structureCode = (name) => String(name || '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/(^-|-$)/g, '')
+  .slice(0, 30)
+  .replace(/-$/, '')
 
 const EMPTY_STRUCTURE = {
   colleges: [],
@@ -12,6 +22,7 @@ const EMPTY_STRUCTURE = {
   academicLevels: [],
   programmes: [],
 }
+const COLLEGE_CODE_MAX_LENGTH = 30
 
 function mapSchoolStructure(school) {
   const settings = school.structureSettings || {}
@@ -110,12 +121,19 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [modal, setModal] = useState(null)
   const [departmentName, setDepartmentName] = useState('')
   const [collegeName, setCollegeName] = useState('')
+  const [collegeCode, setCollegeCode] = useState('')
   const [facultyName, setFacultyName] = useState('')
   const [levelName, setLevelName] = useState('')
-  const [levelProgrammeId, setLevelProgrammeId] = useState('')
   const [programmeName, setProgrammeName] = useState('')
   const [menu, setMenu] = useState(null)
   const [error, setError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+
+  const openDeleteTarget = (target) => {
+    setError('')
+    setMenu(null)
+    setDeleteTarget(target)
+  }
 
   useEffect(() => {
     adminApi.schools({ pageSize: 100 })
@@ -210,6 +228,75 @@ export default function SchoolStructurePage({ onNavigate }) {
 
   }
 
+  const deleteStructureItem = async () => {
+    if (!deleteTarget || !institutionId) return
+    setSaving(true)
+    setError('')
+    try {
+      await adminApi.deleteSchoolStructureItem(institutionId, deleteTarget.kind, deleteTarget.id)
+      const deletedFacultyIds = deleteTarget.kind === 'colleges'
+        ? structure.faculties.filter((faculty) => faculty.collegeId === deleteTarget.id).map((faculty) => faculty.id)
+        : deleteTarget.kind === 'faculties' ? [deleteTarget.id] : []
+      const deletedDepartmentIds = structure.faculties
+        .filter((faculty) => deletedFacultyIds.includes(faculty.id) || faculty.id === deleteTarget.facultyId)
+        .flatMap((faculty) => faculty.departments
+          .filter((department) => deleteTarget.kind !== 'departments' || department.id === deleteTarget.id)
+          .map((department) => department.id))
+      const deletedProgrammeIds = structure.programmes
+        .filter((programme) => deletedDepartmentIds.includes(programme.departmentId)
+          || (deleteTarget.kind === 'programmes' && programme.id === deleteTarget.id))
+        .map((programme) => programme.id)
+      const deletedLevelIds = structure.academicLevels
+        .filter((level) => deletedProgrammeIds.includes(level.programmeId)
+          || (deleteTarget.kind === 'levels' && level.id === deleteTarget.id))
+        .map((level) => level.id)
+      setStructure((current) => ({
+        ...current,
+        colleges: deleteTarget.kind === 'colleges'
+          ? current.colleges.filter((college) => college.id !== deleteTarget.id)
+          : current.colleges,
+        faculties: current.faculties
+          .filter((faculty) => !deletedFacultyIds.includes(faculty.id))
+          .map((faculty) => ({
+            ...faculty,
+            departments: faculty.departments
+              .filter((department) => !deletedDepartmentIds.includes(department.id))
+              .map((department) => ({
+                ...department,
+                programmes: (department.programmes || [])
+                  .filter((programme) => !deletedProgrammeIds.includes(programme.id))
+                  .map((programme) => ({
+                    ...programme,
+                    levels: (programme.levels || []).filter((level) => !deletedLevelIds.includes(level.id)),
+                  })),
+              })),
+          })),
+        programmes: current.programmes.filter((programme) =>
+          !deletedProgrammeIds.includes(programme.id)
+        ).map((programme) => ({
+          ...programme,
+          levels: (programme.levels || []).filter((level) => !deletedLevelIds.includes(level.id)),
+        })),
+        academicLevels: current.academicLevels.filter((level) => !deletedLevelIds.includes(level.id)),
+      }))
+      if (deleteTarget.kind === 'colleges') {
+        setSchools((current) => current.map((school) => String(school.id) !== String(institutionId)
+          ? school
+          : { ...school, colleges: (school.colleges || []).filter((college) => college.id !== deleteTarget.id) }))
+      }
+      setDeleteTarget(null)
+    } catch (e) {
+      const message = e?.message || 'The structure item could not be deleted.'
+      const assignmentConflict = /assigned|audience|audiences|nested/i.test(message)
+      const guidance = assignmentConflict
+        ? ' Reassign or remove the users and content audiences assigned to this item or its nested items, then try again.'
+        : ''
+      setError(`Could not delete ${deleteTarget.label}: ${message}${guidance}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const selectedSchool = schools.find((school) => String(school.id) === String(institutionId))
 
   const submitModal = async (event) => {
@@ -224,13 +311,18 @@ export default function SchoolStructurePage({ onNavigate }) {
             ? programmeName.trim()
             : departmentName.trim()
     if (!value || !institutionId) return
+    const code = collegeCode.trim()
+    if (modal.type === 'college' && !code) {
+      setError('College code is required.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
       if (modal.type === 'college') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'colleges', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code,
           parentId: null,
           sortOrder: structure.colleges.length,
           isActive: true,
@@ -242,7 +334,7 @@ export default function SchoolStructurePage({ onNavigate }) {
       } else if (modal.type === 'faculty') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'faculties', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.collegeId || null,
           sortOrder: structure.faculties.filter((faculty) => faculty.collegeId === modal.collegeId).length,
           isActive: true,
@@ -254,7 +346,7 @@ export default function SchoolStructurePage({ onNavigate }) {
       } else if (modal.type === 'programme') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.departmentId,
           sortOrder: 0,
           isActive: true,
@@ -276,12 +368,13 @@ export default function SchoolStructurePage({ onNavigate }) {
           })),
         }))
       } else if (modal.type === 'level') {
-        const parentProgramme = structure.programmes.find((programme) => programme.id === levelProgrammeId)
+        // Backend 12/12/2026: a level can live directly on the school (parentId null),
+        // so we no longer invent an "Undergraduate" programme to hang levels on.
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
           name: value,
           code: null,
-          parentId: levelProgrammeId || null,
-          sortOrder: parentProgramme?.levels?.length || 0,
+          parentId: null,
+          sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
           isActive: true,
         })
         setStructure((current) => ({
@@ -289,15 +382,9 @@ export default function SchoolStructurePage({ onNavigate }) {
           academicLevels: [...current.academicLevels, {
             id: created.id,
             name: created.name,
-            programmeId: levelProgrammeId || null,
+            programmeId: null,
             sortOrder: created.sortOrder,
           }],
-          programmes: levelProgrammeId
-            ? current.programmes.map((programme) => programme.id !== levelProgrammeId ? programme : ({
-              ...programme,
-              levels: [...(programme.levels || []), created],
-            }))
-            : current.programmes,
         }))
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
@@ -321,7 +408,7 @@ export default function SchoolStructurePage({ onNavigate }) {
         const faculty = structure.faculties.find((item) => item.id === modal.facultyId)
         const created = await adminApi.createSchoolStructureItem(institutionId, 'departments', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.facultyId,
           sortOrder: faculty.departments.length,
           isActive: true,
@@ -344,7 +431,6 @@ export default function SchoolStructurePage({ onNavigate }) {
       setCollegeName('')
       setFacultyName('')
       setLevelName('')
-      setLevelProgrammeId('')
       setProgrammeName('')
     } catch (e) {
       setError(`Could not save school structure: ${e.message}`)
@@ -450,13 +536,23 @@ export default function SchoolStructurePage({ onNavigate }) {
                         <button type="button" className="text-[#667085]">⌄</button>
                         <h2 className="text-sm font-semibold text-[#111827]">{college.name}</h2>
                       </div>
-                      <button type="button" aria-label={`Actions for ${college.name}`} className="text-[#667085]">···</button>
+                      {college.id !== 'unassigned' && (
+                        <div className="relative">
+                          <button type="button" aria-label={`Actions for ${college.name}`} onClick={() => setMenu(menu === `college:${college.id}` ? null : `college:${college.id}`)} className="text-[#667085]">···</button>
+                          {menu === `college:${college.id}` && (
+                            <div className="absolute right-0 top-6 z-20 w-36 rounded-lg border border-[#E5E7EB] bg-white p-1 shadow-lg">
+                              <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs text-[#D92D20] hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => openDeleteTarget({ kind: 'colleges', id: college.id, label: college.name })}>Delete college</button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     {collegeFaculties.map((faculty) => (
                       <section key={faculty.id} className="mx-4 mb-3 overflow-visible rounded-lg border border-[#E5E7EB]">
-                        <div className="flex h-10 items-center px-3 text-xs font-semibold text-[#344054]">
-                          <span className="mr-2">⌄</span>{faculty.name}
+                        <div className="relative flex h-10 items-center justify-between px-3 text-xs font-semibold text-[#344054]">
+                          <span><span className="mr-2">⌄</span>{faculty.name}</span>
+                          <button type="button" aria-label={`Delete ${faculty.name}`} disabled={saving} onClick={() => openDeleteTarget({ kind: 'faculties', id: faculty.id, label: faculty.name })} className="text-[11px] font-medium text-[#D92D20] disabled:opacity-50">Delete</button>
                         </div>
                         <div className="overflow-x-auto">
                           <table className="w-full min-w-[400px] table-fixed border-collapse" data-cards="true">
@@ -472,7 +568,8 @@ export default function SchoolStructurePage({ onNavigate }) {
                               {faculty.departments.map((department) => {
                                 const menuId = `${faculty.id}:${department.id}`
                                 return (
-                                  <tr key={department.id} className="h-10 border-b border-[#F3F4F6] last:border-0">
+                                  <Fragment key={department.id}>
+                                  <tr className="h-10 border-b border-[#F3F4F6] last:border-0">
                                     <td className="overflow-hidden px-3 text-[11px] font-medium text-[#1F2937]" data-label="FACULTY">
                                       <span className="block truncate">{faculty.name}</span>
                                     </td>
@@ -485,10 +582,22 @@ export default function SchoolStructurePage({ onNavigate }) {
                                           <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => { setDepartmentName(department.name); setModal({ type: 'department', facultyId: faculty.id, departmentId: department.id }); setMenu(null) }}>Edit department</button>
                                           <button type="button" className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB]" onClick={() => { setProgrammeName(''); setModal({ type: 'programme', facultyId: faculty.id, departmentId: department.id }); setMenu(null) }}>Add programme</button>
                                           <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => { updateDepartment(faculty.id, department.id, { active: !department.active }); setMenu(null) }}>{department.active ? 'Deactivate' : 'Activate'}</button>
+                                          <button type="button" disabled={saving} className="w-full rounded px-3 py-2 text-left text-xs text-[#D92D20] hover:bg-[#F9FAFB] disabled:opacity-50" onClick={() => openDeleteTarget({ kind: 'departments', id: department.id, facultyId: faculty.id, label: department.name })}>Delete department</button>
                                         </div>
                                       )}
                                     </td>
                                   </tr>
+                                  {structure.programmes.filter((programme) => programme.departmentId === department.id).map((programme) => (
+                                    <tr key={`programme:${programme.id}`} className="h-9 border-b border-[#F3F4F6] last:border-0">
+                                      <td className="px-3 text-[11px] text-[#98A2B3]" data-label="FACULTY">↳</td>
+                                      <td className="px-3 text-[11px] text-[#344054]" data-label="PROGRAMME">{programme.name}</td>
+                                      <td className="px-3 text-[11px] text-[#98A2B3]">Programme</td>
+                                      <td className="px-3 text-right" data-label="ACTION">
+                                        <button type="button" disabled={saving} onClick={() => openDeleteTarget({ kind: 'programmes', id: programme.id, label: programme.name })} className="text-[11px] font-medium text-[#D92D20] disabled:opacity-50">Delete</button>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                  </Fragment>
                                 )
                               })}
                             </tbody>
@@ -514,7 +623,7 @@ export default function SchoolStructurePage({ onNavigate }) {
               })}
 
               {institutionId && (
-                <button type="button" disabled={saving || loading} onClick={() => { setCollegeName(''); setModal({ type: 'college' }) }} className="mt-1 inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white disabled:opacity-50">
+                <button type="button" disabled={saving || loading} onClick={() => { setCollegeName(''); setCollegeCode(''); setError(''); setModal({ type: 'college' }) }} className="mt-1 inline-flex h-10 w-fit items-center gap-2 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white disabled:opacity-50">
                   Add College <PlusIcon className="h-4 w-4" stroke="#fff" />
                 </button>
               )}
@@ -546,9 +655,10 @@ export default function SchoolStructurePage({ onNavigate }) {
                 {structure.levelsInUse['Academic levels'] ? (
                   <div className="flex flex-wrap gap-2">
                     {structure.academicLevels.map((level) => (
-                      <span key={level.id} className="rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">
+                      <span key={level.id} className="inline-flex items-center gap-2 rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">
                         {level.name}
                         {!level.programmeId && <span className="ml-1 font-normal text-[#6B7280]">· school-wide</span>}
+                        <button type="button" aria-label={`Delete ${level.name}`} disabled={saving} onClick={() => openDeleteTarget({ kind: 'levels', id: level.id, label: level.name })} className="font-semibold text-[#D92D20] disabled:opacity-50">×</button>
                       </span>
                     ))}
                     {!structure.academicLevels.length && <p className="text-xs text-[#6B7280]">No academic levels have been configured.</p>}
@@ -559,7 +669,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                 <button
                   type="button"
                   disabled={saving || loading || !institutionId}
-                  onClick={() => { setLevelName(''); setLevelProgrammeId(structure.programmes.length === 1 ? structure.programmes[0].id : ''); setModal({ type: 'level' }) }}
+                  onClick={() => { setLevelName(''); setModal({ type: 'level' }) }}
                   className="mt-3 inline-flex h-7 items-center gap-2 rounded bg-[#4F46E5] px-3 text-[11px] font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
                 >
                   Add level
@@ -619,28 +729,49 @@ export default function SchoolStructurePage({ onNavigate }) {
                 className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]"
               />
             </label>
-            {modal.type === 'level' && (
+            {modal.type === 'college' && (
               <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
-                Programme
-                <select
-                  value={levelProgrammeId}
-                  onChange={(event) => setLevelProgrammeId(event.target.value)}
-                  className="h-10 rounded-lg border border-[#D1D5DC] bg-white px-3 outline-none focus:border-[#4F46E5]"
-                >
-                  <option value="">School-wide (no programme)</option>
-                  {structure.programmes.map((programme) => (
-                    <option key={programme.id} value={programme.id}>{programme.name}</option>
-                  ))}
-                </select>
-                <span className="text-xs text-[#6B7280]">Leave it school-wide, or attach the level to a programme.</span>
+                College code
+                <input
+                  required
+                  maxLength={COLLEGE_CODE_MAX_LENGTH}
+                  pattern=".*\S.*"
+                  title="College code cannot be empty or whitespace."
+                  value={collegeCode}
+                  onChange={(event) => {
+                    setCollegeCode(event.target.value)
+                    setError('')
+                  }}
+                  className="h-10 rounded-lg border border-[#D1D5DC] px-3 outline-none focus:border-[#4F46E5]"
+                />
+                <span className="text-xs text-[#6B7280]">
+                  {collegeCode.length}/{COLLEGE_CODE_MAX_LENGTH} characters
+                </span>
               </label>
             )}
+            {modal.type === 'level' && (
+              <p className="mt-4 rounded-lg bg-[#EEEDFD] px-4 py-3 text-xs text-[#4F46E5]">
+                Levels are school-wide — the same level applies to every department, so it is not tied to one programme.
+              </p>
+            )}
+            {error && <p role="alert" className="mt-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
             <div className="mt-6 flex justify-end gap-3">
-              <button type="button" onClick={() => setModal(null)} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm text-[#374151]">Cancel</button>
+              <button type="button" onClick={() => { setModal(null); setError('') }} className="h-10 rounded-lg border border-[#E5E7EB] px-4 text-sm text-[#374151]">Cancel</button>
               <button type="submit" disabled={saving} className="h-10 rounded-lg bg-[#4F46E5] px-4 text-sm font-semibold text-white hover:bg-[#4338CA] disabled:opacity-50">{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </form>
         </div>
+      )}
+      {deleteTarget && (
+        <ConfirmActionModal
+          title={`Delete ${deleteTarget.label}?`}
+          description={`This will permanently delete ${deleteTarget.label} from this school's structure and may also remove items nested beneath it. This action cannot be undone.`}
+          confirmLabel={`Delete ${deleteTarget.kind === 'colleges' ? 'College' : deleteTarget.kind === 'faculties' ? 'Faculty' : deleteTarget.kind === 'departments' ? 'Department' : deleteTarget.kind === 'programmes' ? 'Programme' : 'Academic Level'}`}
+          busy={saving}
+          error={error}
+          onCancel={() => { setDeleteTarget(null); setError('') }}
+          onConfirm={deleteStructureItem}
+        />
       )}
     </div>
   )

@@ -6,7 +6,7 @@ import { AdminFormModal, SuccessModal, ConfirmActionModal } from './modals.jsx'
 import { usersApi, adminApi, adminsApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { timeAgo } from '../../lib/format.jsx'
-import { PlusIcon, ViewSmIcon, EditSmIcon, PowerOffIcon } from './Icons.jsx'
+import { PlusIcon, ViewSmIcon, EditSmIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
 
 const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', CollegeAdmin: 'College administrator', CourseRep: 'Course representative', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', SuperAdmin: 'Platform administrator' }
 const pad = (n) => String(n).padStart(2, '0')
@@ -242,6 +242,12 @@ export default function SchoolAdminsPage({ onNavigate }) {
                               icon: <PowerOffIcon />,
                               onClick: () => { setMenu(null); setActionError(''); setConfirm({ admin: r, next: isAdminSuspended(r) }) },
                             },
+                            {
+                              label: 'Delete administrator',
+                              icon: <TrashIcon className="h-4 w-4" stroke="#D92D20" />,
+                              danger: true,
+                              onClick: () => { setMenu(null); setActionError(''); setConfirm({ admin: r, kind: 'delete' }) },
+                            },
                           ]}
                         />
                       </td>
@@ -292,23 +298,32 @@ export default function SchoolAdminsPage({ onNavigate }) {
       {modal === 'edit' && <AdminFormModal mode="edit" onClose={() => setModal(null)} />}
       {confirm ? (
         <ConfirmActionModal
-          title={confirm.next ? 'Activate this administrator?' : 'Deactivate this administrator?'}
-          description={
-            confirm.next
+          title={confirm.kind === 'delete'
+            ? 'Permanently delete this administrator?'
+            : confirm.next ? 'Activate this administrator?' : 'Deactivate this administrator?'}
+          description={confirm.kind === 'delete'
+            ? `This will permanently delete ${`${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''}`.trim() || confirm.admin.email || 'this administrator'} and cannot be undone.`
+            : confirm.next
               ? `${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''} will be able to sign in and publish again.`.trim()
-              : `${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''} will lose access immediately. Their content is kept.`.trim()
-          }
-          confirmLabel={confirm.next ? 'Activate Administrator' : 'Deactivate Administrator'}
-          tone={confirm.next ? 'primary' : 'warning'}
-          reason={!confirm.next}
+              : `${confirm.admin.firstName || ''} ${confirm.admin.lastName || ''} will lose access immediately. Their content is kept.`.trim()}
+          confirmLabel={confirm.kind === 'delete'
+            ? 'Delete Administrator'
+            : confirm.next ? 'Activate Administrator' : 'Deactivate Administrator'}
+          tone={confirm.kind === 'delete' ? 'danger' : confirm.next ? 'primary' : 'warning'}
+          reason={confirm.kind !== 'delete' && !confirm.next}
           busy={actionBusy}
           error={actionError}
           onCancel={() => { setConfirm(null); setActionError('') }}
           onConfirm={async (reason) => {
             setActionBusy(true); setActionError('')
             try {
-              await usersApi.suspend(confirm.admin.id, !confirm.next, confirm.next ? 'Reactivated by Super Admin' : reason)
-              setFlash(confirm.next ? 'Administrator activated.' : 'Administrator deactivated.')
+              if (confirm.kind === 'delete') {
+                await usersApi.delete(confirm.admin.id)
+                setFlash('Administrator deleted.')
+              } else {
+                await usersApi.suspend(confirm.admin.id, !confirm.next, confirm.next ? 'Reactivated by Super Admin' : reason)
+                setFlash(confirm.next ? 'Administrator activated.' : 'Administrator deactivated.')
+              }
               setConfirm(null)
               load()
             } catch (e) {

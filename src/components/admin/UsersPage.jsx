@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
-import { StatCard, StatusBadge, AvatarChip, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
-import { AdminFormModal, DeactivateModal, DeleteModal, InstitutionsModal, SuspendModal } from './modals.jsx'
-import { ViewSmIcon, AssignIcon, OctagonPauseIcon, PowerOffIcon } from './Icons.jsx'
+import { StatCard, StatusBadge, AvatarChip, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu, ModalShell } from './ui.jsx'
+import { AdminFormModal, ConfirmActionModal, DeactivateModal, DeleteModal, InstitutionsModal, SuspendModal } from './modals.jsx'
+import { ViewSmIcon, AssignIcon, OctagonPauseIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
 import { adminApi, usersApi } from '../../lib/api.js'
 import { timeAgo } from '../../lib/format.jsx'
 
@@ -26,6 +26,11 @@ const isSuspended = (user) => user.isSuspended || user.status === 'Suspended'
 const isActive = (user) => user.isActive && !isSuspended(user)
 const isDeactivated = (user) => !user.isActive && !isSuspended(user)
 const pad = (n) => String(n).padStart(2, '0')
+const facultyDepartment = (user) => [
+  user.facultyName || user.faculty?.name,
+  user.departmentName || user.department?.name,
+].filter(Boolean).join(' · ') || '—'
+const academicLevel = (user) => user.academicLevelName || user.academicLevel?.name || user.level || '—'
 
 const STATS = [
   { title: 'Students', value: '07', sub: 'Across 2 institutions' },
@@ -72,6 +77,48 @@ const CHIPS = [
   { label: 'Suspended', value: '03', dot: '#EAB308' },
 ]
 
+const USER_DETAIL_KEYS = new Set([
+  'id', 'firstName', 'lastName', 'email', 'role', 'status', 'isActive', 'isSuspended',
+  'institutionName', 'facultyName', 'departmentName', 'programmeName', 'academicLevelName', 'level',
+  'institution', 'faculty', 'department', 'programme', 'academicLevel',
+])
+const SENSITIVE_USER_KEY = /password|token|secret|credential/i
+
+function displayUserValue(value, key) {
+  if (value === null || value === undefined || value === '') return ''
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value !== 'string' && typeof value !== 'number') return ''
+  if (/(At|Date)$/i.test(key)) {
+    const date = new Date(value)
+    if (!Number.isNaN(date.getTime())) return date.toLocaleString()
+  }
+  return String(value)
+}
+
+function userDetailRows(user) {
+  const rows = [
+    ['Name', `${user.firstName || ''} ${user.lastName || ''}`.trim()],
+    ['Email', user.email],
+    ['Role', ROLE_LABEL[user.role] || user.role],
+    ['Status', isSuspended(user) ? 'Suspended' : user.isActive ? 'Active' : 'Deactivated'],
+    ['Institution', user.institutionName || user.institution?.name],
+    ['Faculty', user.facultyName || user.faculty?.name],
+    ['Department', user.departmentName || user.department?.name],
+    ['Programme', user.programmeName || user.programme?.name],
+    ['Academic level', user.academicLevelName || user.academicLevel?.name],
+  ].filter(([, value]) => value !== null && value !== undefined && value !== '')
+
+  Object.entries(user).forEach(([key, value]) => {
+    if (USER_DETAIL_KEYS.has(key) || SENSITIVE_USER_KEY.test(key)) return
+    const display = displayUserValue(value, key)
+    if (!display) return
+    const label = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (letter) => letter.toUpperCase())
+    rows.push([label, display])
+  })
+
+  return rows
+}
+
 export default function UsersPage({ onNavigate }) {
   const deptRows = useDepartments()
   const [menu, setMenu] = useState(null)
@@ -79,6 +126,7 @@ export default function UsersPage({ onNavigate }) {
   const [actionBusy, setActionBusy] = useState(false)
   const [actionError, setActionError] = useState('')
   const [modal, setModal] = useState(null)
+  const [selectedUser, setSelectedUser] = useState(null)
   const [navOpen, setNavOpen] = useState(false)
   const [users, setUsers] = useState([])
   const [search, setSearch] = useState('')
@@ -113,7 +161,7 @@ export default function UsersPage({ onNavigate }) {
       || (statusFilter === 'Active' && isActive(u))
       || (statusFilter === 'Deactivated' && isDeactivated(u))
       || (statusFilter === 'Suspended' && isSuspended(u))
-    const haystack = `${u.firstName || ''} ${u.lastName || ''} ${u.email || ''} ${u.institutionName || ''} ${roleLabel}`.toLowerCase()
+    const haystack = `${u.firstName || ''} ${u.lastName || ''} ${u.email || ''} ${u.institutionName || ''} ${facultyDepartment(u)} ${roleLabel}`.toLowerCase()
     return typeMatches
       && statusMatches
       && (institutionFilter === 'All Institutions' || u.institutionName === institutionFilter)
@@ -191,18 +239,18 @@ export default function UsersPage({ onNavigate }) {
                   {visibleUsers.map((r, i) => (
                     <tr key={r.id || i} className="h-[58px] bg-white">
                       <td className="whitespace-nowrap px-4 py-2.5" data-label="USER">
-                        <div className="flex items-center gap-4">
+                        <div className="flex min-w-0 items-center gap-4">
                           <AvatarChip name={`${(r.firstName || '?')[0]}${(r.lastName || '')[0] || ''}`.toUpperCase()} />
-                          <div className="flex flex-col gap-1">
-                            <span className="text-[15px] font-semibold leading-4 text-[#344054]">{`${r.firstName || ''} ${r.lastName || ''}`.trim() || r.email}</span>
-                            <span className="text-[13px] leading-[14px] text-[#6B7280]">{r.email}</span>
+                          <div className="flex min-w-0 flex-col gap-1">
+                            <span className="break-words text-left text-[15px] font-semibold leading-4 text-[#344054]">{`${r.firstName || ''} ${r.lastName || ''}`.trim() || r.email}</span>
+                            <span className="break-words text-left text-[13px] leading-[14px] text-[#6B7280]">{r.email}</span>
                           </div>
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="TYPE">{ROLE_LABEL[r.role] || r.role}</td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS">{r.institutionName || '—'}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT">—</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL">—</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT">{facultyDepartment(r)}</td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL">{academicLevel(r)}</td>
                       <td className="whitespace-nowrap px-4 py-2.5" data-label="STATUS">
                         <StatusBadge label={isSuspended(r) ? 'Suspended' : r.isActive ? 'Active' : 'Deactivated'} />
                       </td>
@@ -212,10 +260,11 @@ export default function UsersPage({ onNavigate }) {
                           open={menu === i}
                           onToggle={() => setMenu(menu === i ? null : i)}
                           items={[
-                            { label: 'View Details', icon: <ViewSmIcon />, onClick: () => setMenu(null) },
+                            { label: 'View Details', icon: <ViewSmIcon />, onClick: () => { setMenu(null); setSelectedUser(r) } },
                             { label: 'Assign Institution', icon: <AssignIcon />, onClick: () => { setMenu(null); setModal('assign') } },
                             { label: 'Suspend account', icon: <OctagonPauseIcon />, onClick: () => { setMenu(null); setModal('suspend') } },
                             { label: r.isActive ? 'Deactivate account' : 'Activate account', icon: <PowerOffIcon />, onClick: () => { setMenu(null); setActionError(''); setConfirm({ user: r, next: !r.isActive }) } },
+                            { label: 'Delete user', icon: <TrashIcon className="h-4 w-4" stroke="#D92D20" />, danger: true, onClick: () => { setMenu(null); setActionError(''); setConfirm({ user: r, kind: 'delete' }) } },
                           ]}
                         />
                       </td>
@@ -235,7 +284,7 @@ export default function UsersPage({ onNavigate }) {
 
           {/* Registration by department */}
           <div className="flex flex-col gap-8 rounded-[10px] border border-[#DBDBDB] bg-white px-4 py-6">
-            <div className="flex h-6 items-center justify-between px-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-2">
               <h3 className="text-lg font-medium leading-[19.6px] text-black">Registration by department</h3>
               <button type="button" className="text-sm font-medium leading-[15.2px] text-[#4F46E5]">
                 Lead City University · FOCIT
@@ -270,21 +319,53 @@ export default function UsersPage({ onNavigate }) {
       {modal === 'assign' && <InstitutionsModal onClose={() => setModal(null)} />}
       {modal === 'suspend' && <SuspendModal onClose={() => setModal(null)} />}
       {modal === 'deactivate' && <DeactivateModal kind="user" onClose={() => setModal(null)} />}
+      {selectedUser && (
+        <ModalShell width={560}>
+          <div className="flex flex-col gap-5 p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="break-words text-xl font-semibold text-[#111827]">
+                  {`${selectedUser.firstName || ''} ${selectedUser.lastName || ''}`.trim() || selectedUser.email || 'User details'}
+                </h2>
+                <p className="mt-1 text-sm text-[#6B7280]">Account information</p>
+              </div>
+              <button type="button" onClick={() => setSelectedUser(null)} className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-[#4F46E5] hover:bg-[#F3F4F6]">
+                Close
+              </button>
+            </div>
+            <dl className="grid gap-3 sm:grid-cols-2">
+              {userDetailRows(selectedUser).map(([label, value]) => (
+                <div key={label} className="min-w-0 rounded-lg border border-[#E5E7EB] px-3 py-2.5">
+                  <dt className="text-xs font-medium uppercase tracking-wide text-[#6B7280]">{label}</dt>
+                  <dd className="mt-1 break-words text-sm text-[#344054]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </ModalShell>
+      )}
       {confirm ? (
         <ConfirmActionModal
-          title={confirm.next ? 'Activate this account?' : 'Deactivate this account?'}
-          description={`${confirm.user.firstName || ''} ${confirm.user.lastName || ''} (${confirm.user.email})`.trim() + (confirm.next ? ' will be able to sign in again.' : ' will lose access immediately.')}
-          confirmLabel={confirm.next ? 'Activate Account' : 'Deactivate Account'}
-          tone={confirm.next ? 'primary' : 'warning'}
+          title={confirm.kind === 'delete' ? 'Permanently delete this user?' : confirm.next ? 'Activate this account?' : 'Deactivate this account?'}
+          description={confirm.kind === 'delete'
+            ? `This will permanently delete ${`${confirm.user.firstName || ''} ${confirm.user.lastName || ''}`.trim() || confirm.user.email || 'this user'} and cannot be undone.`
+            : `${confirm.user.firstName || ''} ${confirm.user.lastName || ''} (${confirm.user.email})`.trim() + (confirm.next ? ' will be able to sign in again.' : ' will lose access immediately.')}
+          confirmLabel={confirm.kind === 'delete' ? 'Delete User' : confirm.next ? 'Activate Account' : 'Deactivate Account'}
+          tone={confirm.kind === 'delete' ? 'danger' : confirm.next ? 'primary' : 'warning'}
           busy={actionBusy}
           error={actionError}
           onCancel={() => { setConfirm(null); setActionError('') }}
           onConfirm={async () => {
             setActionBusy(true); setActionError('')
             try {
-              await usersApi.suspend(confirm.user.id, !confirm.next, 'Changed by Super Admin')
+              if (confirm.kind === 'delete') {
+                await usersApi.delete(confirm.user.id)
+                setUsers((current) => current.filter((user) => user.id !== confirm.user.id))
+              } else {
+                await usersApi.suspend(confirm.user.id, !confirm.next, 'Changed by Super Admin')
+              }
               setConfirm(null)
-              load()
+              if (confirm.kind !== 'delete') load()
             } catch (e) {
               setActionError(e.message || 'That did not work. Try again.')
             } finally {
