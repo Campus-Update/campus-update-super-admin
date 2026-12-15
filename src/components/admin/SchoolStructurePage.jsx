@@ -127,6 +127,7 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [programmeName, setProgrammeName] = useState('')
   const [menu, setMenu] = useState(null)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
 
   const openDeleteTarget = (target) => {
@@ -233,7 +234,11 @@ export default function SchoolStructurePage({ onNavigate }) {
     setSaving(true)
     setError('')
     try {
-      await adminApi.deleteSchoolStructureItem(institutionId, deleteTarget.kind, deleteTarget.id)
+      const targetIds = Array.isArray(deleteTarget.ids) ? deleteTarget.ids : [deleteTarget.id]
+      for (const targetId of targetIds) {
+        // eslint-disable-next-line no-await-in-loop
+        await adminApi.deleteSchoolStructureItem(institutionId, deleteTarget.kind, targetId)
+      }
       const deletedFacultyIds = deleteTarget.kind === 'colleges'
         ? structure.faculties.filter((faculty) => faculty.collegeId === deleteTarget.id).map((faculty) => faculty.id)
         : deleteTarget.kind === 'faculties' ? [deleteTarget.id] : []
@@ -248,7 +253,7 @@ export default function SchoolStructurePage({ onNavigate }) {
         .map((programme) => programme.id)
       const deletedLevelIds = structure.academicLevels
         .filter((level) => deletedProgrammeIds.includes(level.programmeId)
-          || (deleteTarget.kind === 'levels' && level.id === deleteTarget.id))
+          || (deleteTarget.kind === 'levels' && targetIds.includes(level.id)))
         .map((level) => level.id)
       setStructure((current) => ({
         ...current,
@@ -298,6 +303,26 @@ export default function SchoolStructurePage({ onNavigate }) {
   }
 
   const selectedSchool = schools.find((school) => String(school.id) === String(institutionId))
+
+  // One chip per level name: the same level is stored once per programme, and
+  // inactive copies are hidden until they are deleted.
+  const groupedLevels = Object.values(
+    structure.academicLevels
+      .filter((level) => level.isActive !== false)
+      .reduce((acc, level) => {
+        const key = String(level.name || '').trim().toLowerCase()
+        if (!key) return acc
+        if (!acc[key]) acc[key] = { name: level.name, ids: [], programmeIds: new Set() }
+        acc[key].ids.push(level.id)
+        if (level.programmeId) acc[key].programmeIds.add(level.programmeId)
+        return acc
+      }, {}),
+  ).map((group) => ({
+    name: group.name,
+    ids: group.ids,
+    programmeCount: group.programmeIds.size,
+    allSchoolWide: group.programmeIds.size === 0,
+  }))
 
   const submitModal = async (event) => {
     event.preventDefault()
@@ -371,36 +396,59 @@ export default function SchoolStructurePage({ onNavigate }) {
         // The mobile onboarding flow is Programme -> Level, so a level only shows
         // up there when it hangs off a programme. Attach every new level to every
         // active programme instead of planting it on one.
-        const programmes = structure.programmes.filter((programme) => programme.active !== false)
-        if (!programmes.length) {
-          const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
-            name: value,
-            code: null,
-            parentId: null,
-            sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
-            isActive: true,
-          })
-          setStructure((current) => ({
-            ...current,
-            academicLevels: [...current.academicLevels, {
-              id: created.id,
-              name: created.name,
-              programmeId: null,
-              sortOrder: created.sortOrder,
-            }],
-          }))
-        } else {
-          const createdRows = []
-          for (const programme of programmes) {
-            // eslint-disable-next-line no-await-in-loop
-            const row = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
+        // Programmes that already hold a level with this name are skipped up front,
+        // and a 409 "Level already exists." from one programme is treated as
+        // "already there" instead of aborting the rest of the batch.
+        const levelKey = value.trim().toLowerCase()
+        const holdsLevel = (programme) => (programme.levels || [])
+          .some((level) => String(level.name || '').trim().toLowerCase() === levelKey)
+        const activeProgrammes = structure.programmes.filter((programme) => programme.active !== false)
+        const targets = activeProgrammes.filter((programme) => !holdsLevel(programme))
+        const alreadyHave = activeProgrammes.length - targets.length
+
+        if (!activeProgrammes.length) {
+          try {
+            const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
               name: value,
               code: null,
-              parentId: programme.id,
-              sortOrder: (programme.levels || []).length,
+              parentId: null,
+              sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
               isActive: true,
             })
-            createdRows.push({ row, programmeId: programme.id })
+            setStructure((current) => ({
+              ...current,
+              academicLevels: [...current.academicLevels, {
+                id: created.id,
+                name: created.name,
+                programmeId: null,
+                sortOrder: created.sortOrder,
+              }],
+            }))
+            setNotice(`${value} added as a school-wide level.`)
+          } catch (e) {
+            if (e.status !== 409) throw e
+            setNotice(`${value} already exists for this school.`)
+          }
+        } else if (!targets.length) {
+          setNotice(`${value} is already on all ${activeProgrammes.length} programmes in this school — nothing to add.`)
+        } else {
+          const createdRows = []
+          let duplicates = 0
+          for (const programme of targets) {
+            try {
+              // eslint-disable-next-line no-await-in-loop
+              const row = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
+                name: value,
+                code: null,
+                parentId: programme.id,
+                sortOrder: (programme.levels || []).length,
+                isActive: true,
+              })
+              createdRows.push({ row, programmeId: programme.id })
+            } catch (e) {
+              if (e.status !== 409) throw e
+              duplicates += 1
+            }
           }
           setStructure((current) => ({
             ...current,
@@ -418,6 +466,11 @@ export default function SchoolStructurePage({ onNavigate }) {
               return hit ? { ...programme, levels: [...(programme.levels || []), hit.row] } : programme
             }),
           }))
+          const skippedTotal = alreadyHave + duplicates
+          const addedText = `${value} added to ${createdRows.length} programme${createdRows.length === 1 ? '' : 's'}`
+          setNotice(skippedTotal
+            ? `${addedText} — ${skippedTotal} already had it.`
+            : `${addedText}.`)
         }
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
@@ -551,6 +604,7 @@ export default function SchoolStructurePage({ onNavigate }) {
           </div>
 
           {error && <p role="alert" className="rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
+          {notice && <p role="status" className="rounded-lg bg-[#ECFDF3] px-4 py-3 text-sm text-[#067647]">{notice}</p>}
           {loading && <p role="status" className="text-sm text-[#6B7280]">Loading school structure…</p>}
           {!loading && institutionId && !structure.faculties.length && !error && (
             <p className="rounded-lg border border-[#E5E7EB] bg-white px-4 py-3 text-sm text-[#6B7280]">No faculties have been added to this institution yet.</p>
@@ -687,11 +741,19 @@ export default function SchoolStructurePage({ onNavigate }) {
                 <h2 className="mb-3 text-sm font-semibold text-[#1F2937]">Academic Level</h2>
                 {structure.levelsInUse['Academic levels'] ? (
                   <div className="flex flex-wrap gap-2">
-                    {structure.academicLevels.map((level) => (
-                      <span key={level.id} className="inline-flex items-center gap-2 rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">
-                        {level.name}
-                        {!level.programmeId && <span className="ml-1 font-normal text-[#6B7280]">· school-wide</span>}
-                        <button type="button" aria-label={`Delete ${level.name}`} disabled={saving} onClick={() => openDeleteTarget({ kind: 'levels', id: level.id, label: level.name })} className="font-semibold text-[#D92D20] disabled:opacity-50">×</button>
+                    {groupedLevels.map((group) => (
+                      <span key={group.name} className="inline-flex items-center gap-2 rounded-md bg-[#EEEDFD] px-3 py-1.5 text-[11px] font-medium text-[#111827]">
+                        {group.name}
+                        <span className="font-normal text-[#6B7280]">
+                          {group.allSchoolWide ? '· school-wide' : group.programmeCount > 1 ? `· ${group.programmeCount} programmes` : '· 1 programme'}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${group.name}`}
+                          disabled={saving}
+                          onClick={() => openDeleteTarget({ kind: 'levels', id: group.ids[0], ids: group.ids, label: group.name })}
+                          className="font-semibold text-[#D92D20] disabled:opacity-50"
+                        >×</button>
                       </span>
                     ))}
                     {!structure.academicLevels.length && <p className="text-xs text-[#6B7280]">No academic levels have been configured.</p>}
