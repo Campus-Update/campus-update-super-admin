@@ -15,6 +15,16 @@ const structureCode = (name) => String(name || '')
   .slice(0, 30)
   .replace(/-$/, '')
 
+// Levels arrive from the API in sortOrder sequence. Ordering by the number in
+// the name keeps "100 Level ... 600 Level" sequential even when they were added
+// out of order (400 was added last on staging and landed at the bottom).
+const levelSortValue = (name) => {
+  const digits = String(name || '').match(/\d+/)
+  const number = digits ? parseInt(digits[0], 10) : 9999
+  const variant = /level/i.test(String(name || '')) ? 0 : 1
+  return number * 10 + variant
+}
+
 const EMPTY_STRUCTURE = {
   colleges: [],
   faculties: [],
@@ -322,7 +332,8 @@ export default function SchoolStructurePage({ onNavigate }) {
     ids: group.ids,
     programmeCount: group.programmeIds.size,
     allSchoolWide: group.programmeIds.size === 0,
-  }))
+  })).sort((a, b) => levelSortValue(a.name) - levelSortValue(b.name)
+    || a.name.localeCompare(b.name))
 
   const submitModal = async (event) => {
     event.preventDefault()
@@ -412,7 +423,7 @@ export default function SchoolStructurePage({ onNavigate }) {
               name: value,
               code: null,
               parentId: null,
-              sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
+              sortOrder: levelSortValue(value),
               isActive: true,
             })
             setStructure((current) => ({
@@ -441,7 +452,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                 name: value,
                 code: null,
                 parentId: programme.id,
-                sortOrder: (programme.levels || []).length,
+                sortOrder: levelSortValue(value),
                 isActive: true,
               })
               createdRows.push({ row, programmeId: programme.id })
