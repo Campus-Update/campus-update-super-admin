@@ -6,6 +6,15 @@ import { adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { ConfirmActionModal } from './modals.jsx'
 
+// Backend stores structure codes as varchar(30); derive a short slug so long
+// names ("College of Science, Engineering and Technology") cannot 400.
+const structureCode = (name) => String(name || '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/(^-|-$)/g, '')
+  .slice(0, 30)
+  .replace(/-$/, '')
+
 const EMPTY_STRUCTURE = {
   colleges: [],
   faculties: [],
@@ -14,7 +23,6 @@ const EMPTY_STRUCTURE = {
   programmes: [],
 }
 const COLLEGE_CODE_MAX_LENGTH = 30
-const DEFAULT_LEVEL_PROGRAMME = 'Undergraduate'
 
 function mapSchoolStructure(school) {
   const settings = school.structureSettings || {}
@@ -326,7 +334,7 @@ export default function SchoolStructurePage({ onNavigate }) {
       } else if (modal.type === 'faculty') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'faculties', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.collegeId || null,
           sortOrder: structure.faculties.filter((faculty) => faculty.collegeId === modal.collegeId).length,
           isActive: true,
@@ -338,7 +346,7 @@ export default function SchoolStructurePage({ onNavigate }) {
       } else if (modal.type === 'programme') {
         const created = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.departmentId,
           sortOrder: 0,
           isActive: true,
@@ -360,28 +368,13 @@ export default function SchoolStructurePage({ onNavigate }) {
           })),
         }))
       } else if (modal.type === 'level') {
-        let parentProgramme = structure.programmes.find((programme) =>
-          ['undergrad', 'undergraduate'].includes(String(programme.name || '').trim().toLowerCase()),
-        )
-        if (!parentProgramme) {
-          parentProgramme = await adminApi.createSchoolStructureItem(institutionId, 'programmes', {
-            name: DEFAULT_LEVEL_PROGRAMME,
-            code: 'undergraduate',
-            parentId: null,
-            sortOrder: structure.programmes.length,
-            isActive: true,
-          })
-          if (!parentProgramme?.id) {
-            throw new Error('The Undergraduate programme was created without an ID.')
-          }
-          parentProgramme = { ...parentProgramme, departmentId: null, facultyId: null, levels: parentProgramme.levels || [] }
-          setStructure((current) => ({ ...current, programmes: [...current.programmes, parentProgramme] }))
-        }
+        // Backend 12/12/2026: a level can live directly on the school (parentId null),
+        // so we no longer invent an "Undergraduate" programme to hang levels on.
         const created = await adminApi.createSchoolStructureItem(institutionId, 'levels', {
           name: value,
           code: null,
-          parentId: parentProgramme.id,
-          sortOrder: parentProgramme.levels?.length || 0,
+          parentId: null,
+          sortOrder: structure.academicLevels.filter((level) => !level.programmeId).length,
           isActive: true,
         })
         setStructure((current) => ({
@@ -389,13 +382,9 @@ export default function SchoolStructurePage({ onNavigate }) {
           academicLevels: [...current.academicLevels, {
             id: created.id,
             name: created.name,
-            programmeId: parentProgramme.id,
+            programmeId: null,
             sortOrder: created.sortOrder,
           }],
-          programmes: current.programmes.map((programme) => programme.id !== parentProgramme.id ? programme : ({
-            ...programme,
-            levels: [...(programme.levels || []), created],
-          })),
         }))
       } else if (modal.departmentId) {
         const department = structure.faculties.find((item) => item.id === modal.facultyId)?.departments.find((item) => item.id === modal.departmentId)
@@ -419,7 +408,7 @@ export default function SchoolStructurePage({ onNavigate }) {
         const faculty = structure.faculties.find((item) => item.id === modal.facultyId)
         const created = await adminApi.createSchoolStructureItem(institutionId, 'departments', {
           name: value,
-          code: value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+          code: structureCode(value),
           parentId: modal.facultyId,
           sortOrder: faculty.departments.length,
           isActive: true,
@@ -761,16 +750,9 @@ export default function SchoolStructurePage({ onNavigate }) {
               </label>
             )}
             {modal.type === 'level' && (
-              <label className="mt-4 flex flex-col gap-2 text-sm text-[#374151]">
-                Programme
-                <select
-                  value="undergraduate"
-                  disabled
-                  className="h-10 rounded-lg border border-[#D1D5DC] bg-[#F9FAFB] px-3 text-[#667085]"
-                >
-                  <option value="undergraduate">{DEFAULT_LEVEL_PROGRAMME}</option>
-                </select>
-              </label>
+              <p className="mt-4 rounded-lg bg-[#EEEDFD] px-4 py-3 text-xs text-[#4F46E5]">
+                Levels are school-wide — the same level applies to every department, so it is not tied to one programme.
+              </p>
             )}
             {error && <p role="alert" className="mt-4 rounded-lg bg-[#FEE4E2] px-4 py-3 text-sm text-[#D92D20]">{error}</p>}
             <div className="mt-6 flex justify-end gap-3">
