@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { adminApi, schoolsApi } from '../../lib/api.js'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
@@ -11,6 +11,7 @@ import {
   MegaphoneIcon,
   UserGroupIcon,
 } from './Icons.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const STATS = [
   { label: 'Live institutions', value: '00', sub: '00 this month', purple: true },
@@ -79,8 +80,8 @@ export default function OverviewPage({ onNavigate }) {
   const [navOpen, setNavOpen] = useState(false)
   const [stats, setStats] = useState(STATS)
 
-  useEffect(() => {
-    Promise.all([schoolsApi.list(), adminApi.analytics(), adminApi.pending(), adminApi.institutionStats().catch(() => null)])
+  const load = useCallback(() => {
+    return Promise.all([schoolsApi.list(), adminApi.analytics(), adminApi.pending(), adminApi.institutionStats().catch(() => null)])
       .then(async ([schools, an, pend, ist]) => {
         const t = an?.totals || {}
         const pad = (n) => String(n ?? 0).padStart(2, '0')
@@ -95,6 +96,8 @@ export default function OverviewPage({ onNavigate }) {
       })
       .catch(() => {})
   }, [])
+  useEffect(() => { load() }, [load])
+  useRealtimeRefresh(load, { interval: 15000 })
   return (
     <div className="flex min-h-screen gap-[15px] bg-[#F3F3F3] p-[5px] font-sans md:p-[15px]">
       <Sidebar open={navOpen} onClose={() => setNavOpen(false)} onNavigate={onNavigate} />

@@ -60,6 +60,7 @@ export async function api(path, { method = 'GET', body, form, auth = true } = {}
       method,
       headers,
       body: form ? form : body ? JSON.stringify(body) : undefined,
+      cache: method === 'GET' ? 'no-store' : undefined,
     })
   }
 

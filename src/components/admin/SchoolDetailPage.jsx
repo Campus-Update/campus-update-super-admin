@@ -7,6 +7,7 @@ import { adminApi } from '../../lib/api.js'
 import { getSavedSchools } from '../../lib/schoolStorage.js'
 import { EditSmIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
 import { ConfirmActionModal } from './modals.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const num = (v) => (v == null ? '—' : String(v).padStart(2, '0'))
 const statsFor = (s) => [
@@ -40,15 +41,19 @@ export default function SchoolDetailPage({ schoolId, onNavigate }) {
   const [confirm, setConfirm] = useState(null)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
-  useEffect(() => {
-    adminApi.schools({ pageSize: 100 }).then((d) => {
-      const f = (d?.items || []).find((s) => String(s.id) === String(schoolId))
-      if (f) setLive(mapSchool(f))
-    }).catch(() => {})
-    adminApi.users({ institutionId: schoolId, pageSize: 50 })
-      .then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role))))
-      .catch(() => setAdmins([]))
-  }, [schoolId])
+  const load = () => {
+    return Promise.all([
+      adminApi.schools({ pageSize: 100 }).then((d) => {
+        const f = (d?.items || []).find((s) => String(s.id) === String(schoolId))
+        if (f) setLive(mapSchool(f))
+      }).catch(() => {}),
+      adminApi.users({ institutionId: schoolId, pageSize: 50 })
+        .then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role))))
+        .catch(() => setAdmins([])),
+    ])
+  }
+  useEffect(load, [schoolId])
+  useRealtimeRefresh(load)
   const school = saved || live || SCHOOLS.find((s) => String(s.id) === String(schoolId)) || { name: 'School not found', initials: '—', status: 'Unknown' }
 
   const btn = 'flex h-11 items-center gap-2 rounded-[10px] border border-[#E5E7EB] bg-white px-5 text-sm font-semibold leading-5 text-[#374151] hover:bg-[#F9FAFB]'

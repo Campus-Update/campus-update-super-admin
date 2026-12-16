@@ -4,6 +4,7 @@ import Topbar from './Topbar.jsx'
 import { PageCountFooter, TH, DotsMenu } from './ui.jsx'
 import { contentApi } from '../../lib/api.js'
 import { timeAgo, StatusCell, UrgencyPill, menuItemsFor } from '../../lib/format.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const SourcePill = ({ name }) => (
   <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E5E7EB] bg-white px-3 py-[5px] text-[13px] font-medium leading-4 text-[#4B5563]">
@@ -21,17 +22,17 @@ export default function ExternalEventsPage({ onNavigate }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const load = useCallback(() => {
-    setLoading(true)
-    setError('')
-    contentApi
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
+    return contentApi
       .list({ type: 'Event', page: 1, pageSize: 20 })
       .then((d) => setRows(Array.isArray(d) ? d : []))
       .catch((e) => {
         setRows([])
         setError(e.message)
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!silent) setLoading(false) })
   }, [])
 
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function ExternalEventsPage({ onNavigate }) {
     window.addEventListener('cu-content-changed', load)
     return () => window.removeEventListener('cu-content-changed', load)
   }, [load])
+  useRealtimeRefresh(() => load(true))
 
   const count = (s) => String(rows.filter((r) => r.status === s).length).padStart(2, '0')
   const STATS = [
