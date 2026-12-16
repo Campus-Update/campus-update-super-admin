@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { StatCard, StatusBadge, AvatarChip, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu, ModalShell } from './ui.jsx'
@@ -53,26 +53,6 @@ const ROWS = [
   { code: 'OU', name: 'T. Ojo', email: 't.ojo@oau.example', type: 'School admin', inst: 'Lead City University', fac: 'Full publishing rights, institution-wide', level: '—', last: '8 hours ago' },
 ]
 
-const DEPARTMENTS = [
-  { name: 'Computer Science', registered: '612', total: '851', rate: '94%' },
-  { name: 'Information Technology', registered: '388', total: '354', rate: '89%' },
-  { name: 'Software Engineering', registered: '198', total: '226', rate: '88%' },
-  { name: 'Cyber Security', registered: '88', total: '144', rate: '61%' },
-]
-
-// Real department names from GET /departments; registration counts have no endpoint yet (shown as —).
-const useDepartments = () => {
-  const [rows, setRows] = useState(DEPARTMENTS)
-  const refresh = () => {
-    return adminApi.departments()
-      .then((d) => { if (Array.isArray(d) && d.length) setRows(d.map((x) => ({ name: x.name, registered: '—', total: '—', rate: '—' }))) })
-      .catch(() => {})
-  }
-  useEffect(refresh, [])
-  useRealtimeRefresh(refresh)
-  return rows
-}
-
 const CHIPS = [
   { label: 'Total:', value: '24', dot: null },
   { label: 'Active', value: '21', dot: '#109E75' },
@@ -123,7 +103,6 @@ function userDetailRows(user) {
 }
 
 export default function UsersPage({ onNavigate }) {
-  const deptRows = useDepartments()
   const [menu, setMenu] = useState(null)
   const [confirm, setConfirm] = useState(null)
   const [actionBusy, setActionBusy] = useState(false)
@@ -132,13 +111,34 @@ export default function UsersPage({ onNavigate }) {
   const [selectedUser, setSelectedUser] = useState(null)
   const [navOpen, setNavOpen] = useState(false)
   const [users, setUsers] = useState([])
+  const [usersLoading, setUsersLoading] = useState(true)
+  const [usersError, setUsersError] = useState('')
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('All user types')
   const [institutionFilter, setInstitutionFilter] = useState('All Institutions')
   const [statusFilter, setStatusFilter] = useState('All Statuses')
-  const load = () => adminApi.users({ pageSize: 200 }).then((d) => setUsers(d?.items || [])).catch(() => setUsers([]))
+  const load = () => adminApi.users({ pageSize: 200 })
+    .then((d) => {
+      setUsers(d?.items || [])
+      setUsersError('')
+    })
+    .catch((error) => {
+      setUsersError(error.message || 'Could not load registration data.')
+    })
+    .finally(() => setUsersLoading(false))
   useEffect(() => { load() }, [])
   useRealtimeRefresh(load)
+  const deptRows = useMemo(() => {
+    const registrations = new Map()
+    users.forEach((user) => {
+      if (user.role !== 'Student') return
+      const department = user.departmentName || user.department?.name
+      if (department) registrations.set(department, (registrations.get(department) || 0) + 1)
+    })
+    return [...registrations.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, registered]) => ({ name, registered: registered.toLocaleString() }))
+  }, [users])
 
   const count = (f) => users.filter(f).length
   const stats = [
@@ -226,40 +226,40 @@ export default function UsersPage({ onNavigate }) {
 
             {/* Table */}
             <div className="overflow-x-auto px-4 pt-6">
-              <table className="w-full min-w-[960px] table-fixed border-collapse" data-cards="true">
+              <table className="w-full min-w-[1100px] table-fixed border-collapse" data-cards="true">
                 <thead>
                   <tr className="h-10">
-                    <TH sort className="w-[22%]">USER</TH>
-                    <TH className="w-[10%]">TYPE</TH>
-                    <TH sort className="w-[16%]">INSTITUTIONS</TH>
-                    <TH sort className="w-[20%]">FACULTY - DEPARTMENT</TH>
+                    <TH sort className="w-[20%]">USER</TH>
+                    <TH className="w-[11%]">TYPE</TH>
+                    <TH sort className="w-[14%]">INSTITUTIONS</TH>
+                    <TH sort className="w-[19%]">FACULTY - DEPARTMENT</TH>
                     <TH sort className="w-[7%]">LEVEL</TH>
-                    <TH sort className="w-[9%]">STATUS</TH>
-                    <TH sort className="w-[10%]">LAST ACTIVE</TH>
+                    <TH sort className="w-[12%]">STATUS</TH>
+                    <TH sort className="w-[11%]">LAST ACTIVE</TH>
                     <TH sort className="w-[6%]">ACTION</TH>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleUsers.map((r, i) => (
                     <tr key={r.id || i} className="h-[58px] bg-white">
-                      <td className="whitespace-nowrap px-4 py-2.5" data-label="USER">
+                      <td className="min-w-0 px-4 py-2.5" data-label="USER">
                         <div className="flex min-w-0 items-center gap-4">
                           <AvatarChip name={`${(r.firstName || '?')[0]}${(r.lastName || '')[0] || ''}`.toUpperCase()} />
                           <div className="flex min-w-0 flex-col gap-1">
-                            <span className="break-words text-left text-[15px] font-semibold leading-4 text-[#344054]">{`${r.firstName || ''} ${r.lastName || ''}`.trim() || r.email}</span>
-                            <span className="break-words text-left text-[13px] leading-[14px] text-[#6B7280]">{r.email}</span>
+                            <span className="block truncate text-left text-[15px] font-semibold leading-4 text-[#344054]" title={`${r.firstName || ''} ${r.lastName || ''}`.trim() || r.email}>{`${r.firstName || ''} ${r.lastName || ''}`.trim() || r.email}</span>
+                            <span className="block truncate text-left text-[13px] leading-[14px] text-[#6B7280]" title={r.email}>{r.email}</span>
                           </div>
                         </div>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="TYPE">{ROLE_LABEL[r.role] || r.role}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS">{r.institutionName || '—'}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT">{facultyDepartment(r)}</td>
-                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL">{academicLevel(r)}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5" data-label="STATUS">
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="TYPE"><span className="block truncate" title={ROLE_LABEL[r.role] || r.role}>{ROLE_LABEL[r.role] || r.role}</span></td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="INSTITUTIONS"><span className="block truncate" title={r.institutionName || '—'}>{r.institutionName || '—'}</span></td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="FACULTY - DEPARTMENT"><span className="block truncate" title={facultyDepartment(r)}>{facultyDepartment(r)}</span></td>
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LEVEL"><span className="block truncate" title={academicLevel(r)}>{academicLevel(r)}</span></td>
+                      <td className="px-2 py-2.5" data-label="STATUS">
                         <StatusBadge label={isSuspended(r) ? 'Suspended' : r.isActive ? 'Active' : 'Deactivated'} />
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LAST ACTIVE">{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5" data-label="ACTION">
+                      <td className="px-4 py-2.5 text-[13px] leading-[14px] text-[#344054]" data-label="LAST ACTIVE"><span className="block truncate" title={r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}>{r.lastActiveAt ? timeAgo(r.lastActiveAt) : 'Not signed in yet'}</span></td>
+                      <td className="px-2 py-2.5" data-label="ACTION">
                         <DotsMenu
                           open={menu === i}
                           onToggle={() => setMenu(menu === i ? null : i)}
@@ -290,9 +290,7 @@ export default function UsersPage({ onNavigate }) {
           <div className="flex flex-col gap-8 rounded-[10px] border border-[#DBDBDB] bg-white px-4 py-6">
             <div className="flex flex-wrap items-center justify-between gap-2 px-2">
               <h3 className="text-lg font-medium leading-[19.6px] text-black">Registration by department</h3>
-              <button type="button" className="text-sm font-medium leading-[15.2px] text-[#4F46E5]">
-                Lead City University · FOCIT
-              </button>
+              <span className="text-sm font-medium leading-[15.2px] text-[#6B7280]">All institutions · live data</span>
             </div>
             <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] table-fixed border-collapse" data-cards="true">
@@ -309,13 +307,21 @@ export default function UsersPage({ onNavigate }) {
                   <tr key={d.name} className={`h-[58px] ${i % 2 === 0 ? 'bg-white' : 'bg-[#FAFAFA]'}`}>
                     <td className="px-4 py-2.5 text-sm font-medium leading-[15.2px] text-[#344054]" data-label="DEPARTMENT">{d.name}</td>
                     <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="REGISTERED">{d.registered}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="ESTIMATED ROLL">{d.total}</td>
-                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="COVERAGE">{d.rate}</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="ESTIMATED ROLL">—</td>
+                    <td className="px-4 py-2.5 text-sm leading-[15.2px] text-[#6B7280]" data-label="COVERAGE">—</td>
                   </tr>
                 ))}
+                {!deptRows.length && (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-10 text-center text-sm text-[#6B7280]">
+                      {usersLoading ? 'Loading registration data…' : 'No student registrations by department found.'}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
             </div>
+            {usersError && <p role="status" className="px-2 text-sm text-[#B42318]">Could not refresh registration data: {usersError}</p>}
           </div>
         </main>
       </div>

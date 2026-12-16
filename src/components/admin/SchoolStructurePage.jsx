@@ -579,7 +579,7 @@ export default function SchoolStructurePage({ onNavigate }) {
                             <button type="button" onClick={() => setInstitutionId(String(school.id))} className="text-left hover:text-[#4F46E5]">{school.name}</button>
                           </td>
                           <td className="px-3" data-label="CODE / ID">{shortName(school)}</td>
-                          <td className="px-3" data-label="TOTAL COLLEGES">{school.colleges?.length || 0}</td>
+                          <td className="px-3" data-label="TOTAL COLLEGES">{school.collegeCount ?? school.colleges?.length ?? '—'}</td>
                           <td className="px-3" data-label="STATUS">
                             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${status === 'Active' ? 'bg-[#E8F6F2] text-[#027A63]' : 'bg-[#F2F4F7] text-[#667085]'}`}>
                               <span className="h-1.5 w-1.5 rounded-full bg-current" />{status}
