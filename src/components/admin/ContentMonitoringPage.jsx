@@ -4,6 +4,7 @@ import Topbar from './Topbar.jsx'
 import { StatCard, PageCountFooter, TH, FilterSelect, SearchInput, DotsMenu } from './ui.jsx'
 import { contentApi, adminApi, calendarApi } from '../../lib/api.js'
 import { timeAgo, StatusCell, UrgencyPill, menuItemsFor } from '../../lib/format.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const TABS = [
   { id: 'all', label: 'All', type: '' },
@@ -31,7 +32,8 @@ function CalendarApprovals() {
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState('');
   useEffect(() => { adminApi.schools().then((r) => setSchools((Array.isArray(r) ? r : r?.items || []).map((x) => ({ id: x.id, name: x.name })))).catch(() => setSchools([])); }, []);
-  const load = (id) => { if (!id) { setRows(null); return; } calendarApi.manage(id).then((r) => setRows((Array.isArray(r) ? r : r?.items || []).filter((c) => c.status === 'PendingApproval'))).catch(() => setRows([])); };
+  const load = (id) => { if (!id) { setRows(null); return Promise.resolve(); } return calendarApi.manage(id).then((r) => setRows((Array.isArray(r) ? r : r?.items || []).filter((c) => c.status === 'PendingApproval'))).catch(() => setRows([])); };
+  useRealtimeRefresh(() => load(inst), { enabled: Boolean(inst) })
   const decide = async (id, ok, why) => {
     try {
       if (ok) await calendarApi.publish(id); else await calendarApi.reject(id, why);
@@ -139,16 +141,16 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
       .catch((e) => setAnalyticsError(e.message))
   }, [])
 
-  const load = useCallback(() => {
-    setLoading(true)
-    setError('')
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
     if (tab === 'calendar') {
       setRows([])
-      setLoading(false)
+      if (!silent) setLoading(false)
       return
     }
     const type = TABS.find((t) => t.id === tab)?.type || ''
-    Promise.all([
+    return Promise.all([
       contentApi.list({ type, search: q.trim(), page: 1, pageSize: 20 }),
       adminApi.pending({ page: 1, pageSize: 20 }).catch(() => ({ items: [] })),
     ])
@@ -166,7 +168,7 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
         setRows([])
         setError(e.message)
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!silent) setLoading(false) })
   }, [tab, q])
 
   useEffect(() => {
@@ -179,6 +181,7 @@ export default function ContentMonitoringPage({ onNavigate, initialTab = 'all', 
     window.addEventListener('cu-content-changed', reload)
     return () => window.removeEventListener('cu-content-changed', reload)
   }, [load])
+  useRealtimeRefresh(() => load(true))
 
   const live = rows.filter((r) => r.status === 'Published').length
   const institutionOptions = ['All Institutions', ...new Set(rows.map((r) => r.institutionName || r.schoolName).filter(Boolean))]

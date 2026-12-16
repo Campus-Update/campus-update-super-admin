@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { TH, FilterSelect, PageCountFooter, StatusBadge } from './ui.jsx'
-import { adminApi, schoolsApi, contentApi } from '../../lib/api.js'
+import { adminApi, contentApi } from '../../lib/api.js'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 function Bar({ label, value, max }) {
   const pct = max ? Math.max(6, Math.round((value / max) * 100)) : 6
@@ -26,50 +27,54 @@ export default function AnalyticsPage({ onNavigate }) {
   const [instRows, setInstRows] = useState([])
   const [weeks, setWeeks] = useState([3, 4, 4, 5, 5, 6, 6, 7])
 
-  useEffect(() => {
-    adminApi.analytics().then((d) => {
-      setT(d?.totals || {})
-      const counters = d?.usageCounters || []
-      const per = {}
-      counters.forEach((c) => {
-        per[c.institutionId] = per[c.institutionId] || { sessions: 0, registrations: 0, fetches: 0 }
-        per[c.institutionId].sessions += c.sessions || 0
-        per[c.institutionId].registrations += c.registrations || 0
-        per[c.institutionId].fetches += c.feedFetches || 0
-      })
-      const days = [...new Set(counters.map((c) => c.day))].sort().slice(-8)
-      if (days.length) setWeeks(days.map((day) => counters.filter((c) => c.day === day).reduce((s, c) => s + (c.registrations || 0), 0) || 1))
-      adminApi.schools({ pageSize: 100 }).then((d) => {
-        const items = d?.items || []
-        setInstCount(d?.totalCount ?? items.length)
-        setInstRows(
-          items.map((s) => {
-            const u = per[s.id] || { sessions: 0, registrations: 0, fetches: 0 }
-            return {
-              name: s.name,
-              status: s.isActive ? 'Live' : 'Paused',
-              students: s.studentCount ?? u.registrations,
-              staff: s.staffCount ?? 0,
-              weekly: s.weeklyActiveCount ?? u.sessions,
-              live: s.liveContentCount ?? 0,
-              views: s.viewCount ?? 0,
-            }
-          }),
-        )
-      }).catch(() => {})
-    }).catch(() => {})
-    contentApi.list({ pageSize: 100 }).then((rows) => {
-      const list = Array.isArray(rows) ? rows : []
-      const ty = { News: 0, Announcement: 0, Event: 0, Advertisement: 0 }
-      const ur = { Urgent: 0, Important: 0, Normal: 0 }
-      list.forEach((r) => {
-        if (ty[r.type] !== undefined) ty[r.type] += 1
-        if (ur[r.urgency] !== undefined) ur[r.urgency] += 1
-      })
-      setByType(ty)
-      setByUrgency(ur)
-    }).catch(() => {})
+  const load = useCallback(() => {
+    return Promise.all([
+      adminApi.analytics().then((d) => {
+        setT(d?.totals || {})
+        const counters = d?.usageCounters || []
+        const per = {}
+        counters.forEach((c) => {
+          per[c.institutionId] = per[c.institutionId] || { sessions: 0, registrations: 0, fetches: 0 }
+          per[c.institutionId].sessions += c.sessions || 0
+          per[c.institutionId].registrations += c.registrations || 0
+          per[c.institutionId].fetches += c.feedFetches || 0
+        })
+        const days = [...new Set(counters.map((c) => c.day))].sort().slice(-8)
+        if (days.length) setWeeks(days.map((day) => counters.filter((c) => c.day === day).reduce((s, c) => s + (c.registrations || 0), 0) || 1))
+        return adminApi.schools({ pageSize: 100 }).then((d) => {
+          const items = d?.items || []
+          setInstCount(d?.totalCount ?? items.length)
+          setInstRows(
+            items.map((s) => {
+              const u = per[s.id] || { sessions: 0, registrations: 0, fetches: 0 }
+              return {
+                name: s.name,
+                status: s.isActive ? 'Live' : 'Paused',
+                students: s.studentCount ?? u.registrations,
+                staff: s.staffCount ?? 0,
+                weekly: s.weeklyActiveCount ?? u.sessions,
+                live: s.liveContentCount ?? 0,
+                views: s.viewCount ?? 0,
+              }
+            }),
+          )
+        }).catch(() => {})
+      }).catch(() => {}),
+      contentApi.list({ pageSize: 100 }).then((rows) => {
+        const list = Array.isArray(rows) ? rows : []
+        const ty = { News: 0, Announcement: 0, Event: 0, Advertisement: 0 }
+        const ur = { Urgent: 0, Important: 0, Normal: 0 }
+        list.forEach((r) => {
+          if (ty[r.type] !== undefined) ty[r.type] += 1
+          if (ur[r.urgency] !== undefined) ur[r.urgency] += 1
+        })
+        setByType(ty)
+        setByUrgency(ur)
+      }).catch(() => {}),
+    ])
   }, [])
+  useEffect(() => { load() }, [load])
+  useRealtimeRefresh(load, { interval: 15000 })
 
   const maxType = Math.max(1, ...Object.values(byType))
   const maxUrg = Math.max(1, ...Object.values(byUrgency))

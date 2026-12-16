@@ -4,6 +4,7 @@ import Topbar from './Topbar.jsx'
 import { PageCountFooter, TH, FilterSelect, SearchInput } from './ui.jsx'
 import { adminApi } from '../../lib/api.js'
 import { timeAgo } from '../../lib/format.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const DEMO = [
   { at: '2026-10-07T14:16:00Z', who: 'Campus Update — Jeremiah A.', role: 'Platform administrator', action: 'Exported audit log', tag: 'Access', resource: '14 records', inst: 'Platform' },
@@ -48,8 +49,8 @@ export default function AuditLogPage({ onNavigate }) {
   const [sample, setSample] = useState(false)
   const [q, setQ] = useState('')
 
-  useEffect(() => {
-    adminApi
+  const load = useCallback(() => {
+    return adminApi
       .audit({ pageSize: 200 })
       .then((d) => {
         const items = Array.isArray(d) ? d : d?.items || []
@@ -61,6 +62,8 @@ export default function AuditLogPage({ onNavigate }) {
         setSample(true)
       })
   }, [])
+  useEffect(() => { load() }, [load])
+  useRealtimeRefresh(load)
 
   const shown = rows.filter((r) => `${r.action} ${r.who} ${r.resource} ${r.inst}`.toLowerCase().includes(q.toLowerCase()))
 

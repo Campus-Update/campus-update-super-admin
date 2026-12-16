@@ -7,6 +7,7 @@ import { usersApi, adminApi, adminsApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { timeAgo } from '../../lib/format.jsx'
 import { PlusIcon, ViewSmIcon, EditSmIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const ROLE_LABEL = { LeadSchoolAdmin: 'Institution administrator', CollegeAdmin: 'College administrator', CourseRep: 'Course representative', FacultyAdmin: 'Faculty administrator', DepartmentAdmin: 'Department administrator', NewsAdmin: 'News administrator', CalendarAdmin: 'Calendar administrator', SchoolAdmin: 'Institution administrator', InstitutionAdmin: 'Institution administrator', SuperAdmin: 'Platform administrator' }
 const pad = (n) => String(n).padStart(2, '0')
@@ -57,10 +58,13 @@ export default function SchoolAdminsPage({ onNavigate }) {
   const [actionError, setActionError] = useState('')
   const [flash, setFlash] = useState('')
   const load = () => {
-    adminApi.users({ pageSize: 200 }).then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role)))).catch(() => setAdmins([]))
-    adminApi.schools({ pageSize: 100 }).then((d) => { const items = d?.items || []; setNoAdminSchools(items.filter((s) => (s.adminCount ?? 0) === 0).length); setSchoolsList(mergeSchools(items, getSavedSchools())); }).catch(() => setSchoolsList(getSavedSchools()))
+    return Promise.all([
+      adminApi.users({ pageSize: 200 }).then((d) => setAdmins((d?.items || []).filter((u) => !['Student', 'Staff', 'SuperAdmin'].includes(u.role)))).catch(() => setAdmins([])),
+      adminApi.schools({ pageSize: 100 }).then((d) => { const items = d?.items || []; setNoAdminSchools(items.filter((s) => (s.adminCount ?? 0) === 0).length); setSchoolsList(mergeSchools(items, getSavedSchools())); }).catch(() => setSchoolsList(getSavedSchools())),
+    ])
   }
   useEffect(() => { load() }, [])
+  useRealtimeRefresh(load)
 
   // The API has two separate switches: isActive (account activated) and isSuspended (blocked by an admin).
   const isAdminSuspended = (a) => !!a.isSuspended

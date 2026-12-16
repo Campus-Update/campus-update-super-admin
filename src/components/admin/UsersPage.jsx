@@ -6,6 +6,7 @@ import { AdminFormModal, ConfirmActionModal, DeactivateModal, DeleteModal, Insti
 import { ViewSmIcon, AssignIcon, OctagonPauseIcon, PowerOffIcon, TrashIcon } from './Icons.jsx'
 import { adminApi, usersApi } from '../../lib/api.js'
 import { timeAgo } from '../../lib/format.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const ROLE_LABEL = {
   Student: 'Student',
@@ -62,11 +63,13 @@ const DEPARTMENTS = [
 // Real department names from GET /departments; registration counts have no endpoint yet (shown as —).
 const useDepartments = () => {
   const [rows, setRows] = useState(DEPARTMENTS)
-  useEffect(() => {
-    adminApi.departments()
+  const refresh = () => {
+    return adminApi.departments()
       .then((d) => { if (Array.isArray(d) && d.length) setRows(d.map((x) => ({ name: x.name, registered: '—', total: '—', rate: '—' }))) })
       .catch(() => {})
-  }, [])
+  }
+  useEffect(refresh, [])
+  useRealtimeRefresh(refresh)
   return rows
 }
 
@@ -135,6 +138,7 @@ export default function UsersPage({ onNavigate }) {
   const [statusFilter, setStatusFilter] = useState('All Statuses')
   const load = () => adminApi.users({ pageSize: 200 }).then((d) => setUsers(d?.items || [])).catch(() => setUsers([]))
   useEffect(() => { load() }, [])
+  useRealtimeRefresh(load)
 
   const count = (f) => users.filter(f).length
   const stats = [

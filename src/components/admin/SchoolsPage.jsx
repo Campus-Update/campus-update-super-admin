@@ -7,6 +7,7 @@ import { ConfirmActionModal } from './modals.jsx'
 import { schoolsApi, adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools, saveSchool } from '../../lib/schoolStorage.js'
 import { PlusIcon } from './Icons.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const LCU = { name: 'Lead City University', loc: 'Ibadan, Oyo · Pilot · FOCIT', status: 'Live', students: 5240, staff: 5240, admins: 5, content: 41, initials: 'LU' }
 export const SCHOOLS = [
@@ -102,6 +103,7 @@ export default function SchoolsPage({ onNavigate }) {
   const reloadSchools = () => adminApi.schools({ pageSize: 100 }).then((d) => {
     setSchools(mergeSchools((d?.items || []).map(mapSchool), getSavedSchools()))
   }).catch(() => {})
+  useRealtimeRefresh(reloadSchools)
 
   const rows = useMemo(() => {
     let r = schools.filter((s) => (status === 'All' || status === 'Deactivated' ? s.status === status || (status === 'All' && true) : s.status === status) && (status === 'All' || s.status === status) && `${s.name} ${s.loc} ${s.status}`.toLowerCase().includes(q.toLowerCase()))

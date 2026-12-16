@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import Sidebar from './Sidebar.jsx'
 import Topbar from './Topbar.jsx'
 import { PlusIcon } from './Icons.jsx'
 import { adminApi } from '../../lib/api.js'
 import { getSavedSchools, mergeSchools } from '../../lib/schoolStorage.js'
 import { ConfirmActionModal } from './modals.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 // Backend stores structure codes as varchar(30); derive a short slug so long
 // names ("College of Science, Engineering and Technology") cannot 400.
@@ -139,6 +140,8 @@ export default function SchoolStructurePage({ onNavigate }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const institutionIdRef = useRef(institutionId)
+  institutionIdRef.current = institutionId
 
   const openDeleteTarget = (target) => {
     setError('')
@@ -146,44 +149,45 @@ export default function SchoolStructurePage({ onNavigate }) {
     setDeleteTarget(target)
   }
 
-  useEffect(() => {
-    adminApi.schools({ pageSize: 100 })
-      .then((response) => {
-        const items = mergeSchools(response?.items || [], getSavedSchools())
-        setSchools(items)
-      })
-      .catch((e) => {
-        const saved = getSavedSchools()
-        setSchools(saved)
-        setError(`Could not load institutions: ${e.message}`)
-      })
-      .finally(() => setSchoolsLoading(false))
-  }, [])
+  const loadSchools = () => adminApi.schools({ pageSize: 100 })
+    .then((response) => {
+      const items = mergeSchools(response?.items || [], getSavedSchools())
+      setSchools(items)
+    })
+    .catch((e) => {
+      const saved = getSavedSchools()
+      setSchools(saved)
+      setError(`Could not load institutions: ${e.message}`)
+    })
+    .finally(() => setSchoolsLoading(false))
+  useEffect(() => { loadSchools() }, [])
+  useRealtimeRefresh(loadSchools)
 
-  useEffect(() => {
-    if (!institutionId) {
+  const loadStructure = useCallback((showLoading = false) => {
+    const id = institutionId
+    if (!id) {
       setStructure(EMPTY_STRUCTURE)
       setLoading(false)
       return
     }
-    let active = true
-    setLoading(true)
-    setError('')
-    adminApi.school(institutionId)
+    if (showLoading) setLoading(true)
+    if (showLoading) setError('')
+    return adminApi.school(id)
       .then((school) => {
-        if (active) setStructure(mapSchoolStructure(school))
+        if (String(institutionIdRef.current) === String(id)) setStructure(mapSchoolStructure(school))
       })
       .catch((e) => {
-        if (active) {
+        if (String(institutionIdRef.current) === String(id)) {
           setStructure(EMPTY_STRUCTURE)
           setError(`Could not load school structure: ${e.message}`)
         }
       })
       .finally(() => {
-        if (active) setLoading(false)
+        if (showLoading && String(institutionIdRef.current) === String(id)) setLoading(false)
       })
-    return () => { active = false }
   }, [institutionId])
+  useEffect(() => { loadStructure(true) }, [loadStructure])
+  useRealtimeRefresh(() => loadStructure(), { enabled: Boolean(institutionId) })
 
   const saveSettings = async (label, checked) => {
     const settingNames = {

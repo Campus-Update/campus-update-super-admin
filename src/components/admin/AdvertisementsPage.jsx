@@ -5,6 +5,7 @@ import { StatCard, TH } from './ui.jsx'
 import { PlusIcon } from './Icons.jsx'
 import { adminApi, contentApi } from '../../lib/api.js'
 import { timeAgo } from '../../lib/format.jsx'
+import { useRealtimeRefresh } from '../../lib/useRealtimeRefresh.js'
 
 const AD_LABEL = {
   PendingApproval: 'In review',
@@ -167,13 +168,13 @@ export default function AdvertisementsPage({ onNavigate, adId }) {
   const [reason, setReason] = useState('')
   const [detail, setDetail] = useState(null)
 
-  const load = useCallback(() => {
-    setLoading(true)
-    setError('')
-    contentApi.list({ type: 'Advertisement', page: 1, pageSize: 100 })
+  const load = useCallback((silent = false) => {
+    if (!silent) setLoading(true)
+    if (!silent) setError('')
+    return contentApi.list({ type: 'Advertisement', page: 1, pageSize: 100 })
       .then((data) => setRows(Array.isArray(data) ? data : data?.items || []))
       .catch((e) => { setRows([]); setError(e.message) })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!silent) setLoading(false) })
   }, [])
 
   useEffect(() => {
@@ -184,6 +185,7 @@ export default function AdvertisementsPage({ onNavigate, adId }) {
     window.addEventListener('cu-content-changed', load)
     return () => window.removeEventListener('cu-content-changed', load)
   }, [load])
+  useRealtimeRefresh(() => load(true))
 
   useEffect(() => {
     if (!adId) {
