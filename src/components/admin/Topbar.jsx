@@ -9,7 +9,8 @@ export default function Topbar({
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const profile = getProfile()
-  const displayName = profile ? `${profile.firstName} ${profile.lastName}` : 'John Doe'
+  const fullName = `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim()
+  const displayName = fullName || 'Administrator'
   const displayRole =
     profile?.role === 'SuperAdmin' ? 'Super Admin' : profile?.role || 'Faculty Administrator'
   return (
